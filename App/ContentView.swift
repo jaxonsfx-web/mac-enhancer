@@ -4,6 +4,10 @@ struct ContentView: View {
     @StateObject private var settings = EnhancementSettings()
     @StateObject private var engine = EnhancementEngine()
 
+    private var isVideo: Bool {
+        engine.resolutionLabel?.contains("video") == true
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             sidebar
@@ -99,10 +103,12 @@ struct ContentView: View {
 
     private var tipBanner: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "lightbulb.fill")
+            Image(systemName: "film")
                 .font(.system(size: 13))
                 .foregroundStyle(AppTheme.accent)
-            Text("Tip: Scale 2× or 4× gives the strongest AI look. Intensity near 1.0 is sharper.")
+            Text(isVideo
+                 ? "Video: Enhance = one preview frame. Export video = full clip with AI (slow on Air). Use Scale 2×."
+                 : "Import a video, set Scale to 2×, Enhance for a preview, then Export video for the full result.")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -128,20 +134,29 @@ struct ContentView: View {
                 Button {
                     Task { await engine.process(settings: settings) }
                 } label: {
-                    Label(engine.isProcessing ? "Working…" : "Enhance", systemImage: "wand.and.stars")
-                        .frame(maxWidth: .infinity)
+                    Label(
+                        engine.isProcessing ? "Working…" : (isVideo ? "Preview frame" : "Enhance"),
+                        systemImage: "wand.and.stars"
+                    )
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(NEPrimaryCuteButtonStyle())
                 .disabled(engine.isProcessing || engine.originalImage == nil)
                 .opacity(engine.isProcessing || engine.originalImage == nil ? 0.45 : 1)
 
-                Button { engine.export() } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                Button {
+                    if isVideo {
+                        engine.enhanceAndExportVideo(settings: settings)
+                    } else {
+                        engine.export()
+                    }
+                } label: {
+                    Label(isVideo ? "Export video" : "Export", systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(NESecondaryCuteButtonStyle())
-                .disabled(engine.enhancedImage == nil)
-                .opacity(engine.enhancedImage == nil ? 0.45 : 1)
+                .disabled(engine.isProcessing || engine.originalImage == nil)
+                .opacity(engine.isProcessing || engine.originalImage == nil ? 0.45 : 1)
             }
 
             if engine.isProcessing {
