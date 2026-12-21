@@ -131,7 +131,11 @@ actor MLXEnhancementProcessor {
 
         if let previous = lastTimestamp, temporal, timestamp - previous > 0.5 {
             await renderer.reset(sequenceID: streamID)
-            await opticalFlow?.reset()
+            // NativeOpticalFlow in the pinned DLSSMedia revision has no reset()
+            // API; create a fresh estimator to clear its temporal history.
+            opticalFlow = temporal
+                ? try NativeOpticalFlow(width: width, height: height, mode: .automatic)
+                : nil
             frameIndex = 0
             streamID &+= 1
         }
