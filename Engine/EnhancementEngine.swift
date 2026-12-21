@@ -229,14 +229,19 @@ final class EnhancementEngine: ObservableObject {
         status = "Enhancing full video…"
         progress = 0
 
-        let scale = max(settings.scale.multiplier, 2.0)
-        let intensity = max(settings.effectiveIntensity, 0.75)
+        // Respect the user's selected scale and intensity. Do not force a destructive 2× pass.
+        let scale = settings.scale.multiplier
+        let intensity = settings.effectiveIntensity
         let metalParams = settings.makeEnhanceParams()
         let preferANE = settings.preferNeuralEngine
         let tileSize = min(settings.tileSize, 192)
         let overlap = settings.tileOverlap
         let useTiles = settings.enableTileProcessing
         let hasModel = hasNeuralModel
+        let automaticMask = settings.automaticMask
+        let customMaskURL = settings.customMaskURL
+        let maskFeather = settings.effectiveMaskFeather
+        let passes = settings.passes
 
         Task { @MainActor in
             let out = await self.videoPipeline.processVideo(
@@ -261,9 +266,15 @@ final class EnhancementEngine: ObservableObject {
                         current = s
                     }
                     let mask = await self.maskGen.makeMask(
-                        from: current, automatic: true, custom: nil, feather: 0.25
+                        from: current,
+                        automatic: automaticMask,
+                        custom: customMaskURL,
+                        feather: maskFeather
                     )
-                    return self.metal.enhance(image: current, mask: mask, params: metalParams) ?? current
+                    for _ in 0..<passes {
+                        current = self.metal.enhance(image: current, mask: mask, params: metalParams) ?? current
+                    }
+                    return current
                 },
                 progress: { p, msg in
                     self.progress = p.isFinite
