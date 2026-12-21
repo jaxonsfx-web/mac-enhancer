@@ -107,8 +107,8 @@ struct ContentView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(AppTheme.accent)
             Text(isVideo
-                 ? "Video: Enhance = one preview frame. Export video = full clip with AI (slow on Air). Use Scale 2×."
-                 : "Import a video, set Scale to 2×, Enhance for a preview, then Export video for the full result.")
+                 ? "Video: Preview frame checks quality. Export video runs AI on the full clip (slow on Air). Use Scale 2×."
+                 : "Import a video, set Scale to 2×, Preview frame, then Export video for the full result.")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundStyle(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -161,7 +161,7 @@ struct ContentView: View {
 
             if engine.isProcessing {
                 VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: engine.progress)
+                    ProgressView(value: min(1, max(0, engine.progress)))
                         .tint(AppTheme.accent)
                     Text(engine.status)
                         .font(.system(size: 11, weight: .medium, design: .rounded))
