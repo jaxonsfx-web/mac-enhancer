@@ -15,7 +15,7 @@ struct EnhanceParams {
 
 static float3 sampleBlur3(texture2d<float, access::read> tex, uint2 gid) {
     float3 sum = float3(0.0);
-    float  cnt = 0.0;
+    float cnt = 0.0;
     int w = int(tex.get_width());
     int h = int(tex.get_height());
     for (int dy = -1; dy <= 1; dy++) {
@@ -26,16 +26,24 @@ static float3 sampleBlur3(texture2d<float, access::read> tex, uint2 gid) {
             cnt += 1.0;
         }
     }
-    return sum / cnt;
+    return sum / max(cnt, 1.0);
 }
 
-// Lightweight CAS-style contrast adaptive sharpen
-static float3 casSharpen(float3 center, float3 blur, float amount) {
-    float3 diff = center - blur;
-    float luma = dot(center, float3(0.2126, 0.7152, 0.0722));
-    // Reduce sharpening in flat / dark regions
-    float adaptive = smoothstep(0.05, 0.25, luma) * amount;
-    return center + diff * adaptive;
+static float3 sampleBlur5(texture2d<float, access::read> tex, uint2 gid) {
+    float3 sum = float3(0.0);
+    float cnt = 0.0;
+    int w = int(tex.get_width());
+    int h = int(tex.get_height());
+    for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
+            float weight = 1.0 / (1.0 + float(abs(dx) + abs(dy)));
+            int x = clamp(int(gid.x) + dx, 0, w - 1);
+            int y = clamp(int(gid.y) + dy, 0, h - 1);
+            sum += tex.read(uint2(x, y)).rgb * weight;
+            cnt += weight;
+        }
+    }
+    return sum / max(cnt, 1.0);
 }
 
 kernel void enhanceKernel(
@@ -47,41 +55,39 @@ kernel void enhanceKernel(
 {
     if (gid.x >= outTex.get_width() || gid.y >= outTex.get_height()) return;
 
-    float4 src = inTex.read(gid);
-    float  maskVal = maskTex.read(gid).r;   // 0 = protect, 1 = enhance
-    float  m = smoothstep(0.0, max(p.feather, 0.001), maskVal);
+    float4 src4 = inTex.read(gid);
+    float3 src = src4.rgb;
+    float maskVal = maskTex.read(gid).r;
+    float m = smoothstep(0.0, max(p.feather, 0.001), maskVal);
 
-    float3 blur = sampleBlur3(inTex, gid);
-    float3 detail = src.rgb - blur;
+    float3 blur3 = sampleBlur3(inTex, gid);
+    float3 blur5 = sampleBlur5(inTex, gid);
+    float3 detail = src - blur3;
+    float3 wideDetail = src - blur5;
 
-    // Structure / CAS
-    float structureAmt = p.localStructure * p.intensity * (0.55 + p.skinStrength * 0.45);
-    float3 structured = casSharpen(src.rgb, blur, structureAmt);
-    structured += detail * structureAmt * 0.35;
+    float amt = clamp(p.localStructure * p.intensity * 1.35, 0.0, 1.75);
+    float3 sharpened = src + detail * amt + wideDetail * amt * 0.25;
+    sharpened += detail * p.skinStrength * p.intensity * 0.4;
 
-    // Local tone
-    float3 tone = structured;
     float mid = 0.5;
-    tone = tone + (tone - mid) * p.localTone * p.intensity * 0.55;
+    float3 toned = sharpened + (sharpened - mid) * p.localTone * p.intensity * 0.7;
 
-    // Colour
-    float luma = dot(tone, float3(0.2126, 0.7152, 0.0722));
-    float3 colored = mix(float3(luma), tone, 0.45 + p.colorStrength * 0.55);
+    float luma = dot(toned, float3(0.2126, 0.7152, 0.0722));
+    float sat = 1.0 + p.colorStrength * p.intensity * 0.45;
+    float3 colored = mix(float3(luma), toned, sat);
 
-    // Grain re-injection
-    float3 grain = detail * p.grainPreserve * 0.65;
+    float3 grain = detail * p.grainPreserve * 0.85;
     float3 withGrain = colored + grain;
 
-    // Face / skin protection
-    float protect = mix(1.0, 1.0 - p.faceProtect, m);
-    float3 protectedRGB = mix(src.rgb, withGrain, protect * p.intensity);
+    float enhanceMix = clamp(p.intensity * (0.55 + m * 0.45), 0.0, 1.0);
+    enhanceMix *= mix(1.0, 1.0 - p.faceProtect * 0.85, 1.0 - m);
+    float3 enhanced = mix(src, withGrain, enhanceMix);
 
-    // Tone preservation
-    float3 finalRGB = mix(protectedRGB, src.rgb, p.tonePreserve * (1.0 - p.intensity * 0.5));
+    float preserve = clamp(p.tonePreserve * (1.0 - p.intensity * 0.35), 0.0, 0.85);
+    float3 finalRGB = mix(enhanced, src, preserve);
 
-    // Soft clamp + tiny dither to reduce banding on 8-bit paths
     float dither = (fract(sin(dot(float2(gid), float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     finalRGB = clamp(finalRGB + dither, 0.0, 1.0);
 
-    outTex.write(float4(finalRGB, src.a), gid);
+    outTex.write(float4(finalRGB, src4.a), gid);
 }
