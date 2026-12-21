@@ -106,8 +106,6 @@ final class EnhancementSettings: ObservableObject {
         nrIntensity = 0.32
         localToneStrength = 0.12
         localStructureStrength = 0.30
-        nrIntensity = 0.32
-        nrPasses = 1
     }
 
     func applyPerformancePreset(_ preset: PerformancePreset) {
