@@ -183,7 +183,7 @@ final class CoreMLUpscaler {
         let srcH = image.height
 
         if !useTiling || (srcW <= modelTile && srcH <= modelTile) {
-            guard let full = await inferTile(image) else { return nil }
+            guard let full = inferTile(image) else { return nil }
             return abs(outputScale - Float(modelScale)) < 0.001
                 ? full
                 : lanczos(full, scale: outputScale / Float(modelScale))
@@ -202,7 +202,7 @@ final class CoreMLUpscaler {
                 let tileW = min(tile, srcW - x)
                 let tileH = min(tile, srcH - y)
                 guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: tileW, height: tileH)),
-                      let upscaled = await inferTile(cropped),
+                      let upscaled = inferTile(cropped),
                       let valid = upscaled.cropping(to: CGRect(
                         x: 0, y: 0,
                         width: min(tileW * modelScale, upscaled.width),
@@ -229,7 +229,7 @@ final class CoreMLUpscaler {
         return destCtx.makeImage()
     }
 
-    private func inferTile(_ tile: CGImage) async -> CGImage? {
+    private func inferTile(_ tile: CGImage) -> CGImage? {
         guard let model = self.model else { return nil }
         guard let inputCG = resizeToModelInput(tile) else { return nil }
         do {
@@ -241,7 +241,7 @@ final class CoreMLUpscaler {
                 options: [:]
             )
             let input = try MLDictionaryFeatureProvider(dictionary: [modelInputName: value])
-            let prediction = try await model.prediction(from: input)
+            let prediction = try model.prediction(from: input)
             guard let buffer = prediction.featureValue(for: modelOutputName)?.imageBufferValue else {
                 return nil
             }
