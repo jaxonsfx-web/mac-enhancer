@@ -31,6 +31,15 @@ final class CoreMLUpscaler {
 
     var isAvailable: Bool { model != nil }
 
+    var hasInstalledModel: Bool {
+        let directory = modelsDirectory
+        return [
+            directory.appendingPathComponent("RealESRGAN_x4plus.mlmodelc"),
+            directory.appendingPathComponent("RealESRGAN_x4plus.mlpackage"),
+            directory.appendingPathComponent("RealESRGAN-x4plus.mlpackage.zip")
+        ].contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     private var modelsDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NeuralEnhancer/Models", isDirectory: true)
