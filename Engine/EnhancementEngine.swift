@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import CoreGraphics
+import DLSSMLX
 
 @MainActor
 final class EnhancementEngine: ObservableObject {
@@ -17,20 +18,23 @@ final class EnhancementEngine: ObservableObject {
     @Published var hasNeuralModel = false
     private var lastSettings: EnhancementSettings?
 
-    private let metal = MetalProcessor()
-    private let upscaler = CoreMLUpscaler()
-    private let maskGen = MaskGenerator()
+    private let mlxProcessor = MLXEnhancementProcessor()
     private let videoPipeline = VideoPipeline()
 
     private var processTask: Task<Void, Never>?
 
     init() {
-        hasNeuralModel = upscaler.isAvailable
+        Task { [weak self] in
+            let available = await mlxProcessor.isModelAvailable()
+            self?.hasNeuralModel = available
+        }
     }
 
     func refreshModelStatus() {
-        upscaler.reload()
-        hasNeuralModel = upscaler.isAvailable
+        Task { [weak self] in
+            let available = await mlxProcessor.isModelAvailable()
+            self?.hasNeuralModel = available
+        }
     }
 
     func importMedia() {
@@ -84,85 +88,35 @@ final class EnhancementEngine: ObservableObject {
             lastError = "No media loaded — tap Import first"
             return
         }
-
         processTask?.cancel()
         lastSettings = settings
         isProcessing = true
         progress = 0
         lastError = nil
-        status = "Preparing enhancement…"
-
-        let intensity = settings.effectiveIntensity
-        let passes = max(1, settings.passes)
-        var scale = settings.scale.multiplier
-        let neuralBoost = hasNeuralModel && scale < 1.01 && intensity > 0.15
-        if neuralBoost { scale = 2.0 }
-
-        let tileSize = settings.tileSize
-        let overlap = settings.tileOverlap
-        let preferANE = settings.preferNeuralEngine
-        let useTiles = settings.enableTileProcessing
-        let metalParams = settings.makeEnhanceParams()
-        let targetSize = CGSize(width: cgOriginal.width, height: cgOriginal.height)
-
-        progress = 0.05
-        if Task.isCancelled { finishCancelled(); return }
-
-        var current = cgOriginal
-
-        if scale > 1.01 && hasNeuralModel {
-            status = videoPipeline.sourceURL != nil ? "Neural preview frame…" : "Neural upscale…"
-            upscaler.configure(preferNeuralEngine: preferANE, tileSize: tileSize, overlap: overlap)
-            if let upscaled = await upscaler.upscale(
-                current, scale: scale, intensity: intensity, useTiling: useTiles
-            ) {
-                current = upscaled
-            } else if let scaled = lanczos(current, scale: scale) {
-                current = scaled
+        status = "Loading MLX neural renderer…"
+        let options = MLXEnhancementOptions(settings: settings)
+        let temporal = videoPipeline.sourceURL != nil
+        do {
+            var enhanced = try await mlxProcessor.process(cgOriginal, timestamp: 0, options: options, temporal: temporal)
+            try Task.checkCancellation()
+            if settings.scale.multiplier > 1 {
+                enhanced = resize(enhanced, to: CGSize(
+                    width: Int(Float(enhanced.width) * settings.scale.multiplier),
+                    height: Int(Float(enhanced.height) * settings.scale.multiplier)
+                )) ?? enhanced
             }
-        } else if scale > 1.01 {
-            status = "Scaling…"
-            if let scaled = lanczos(current, scale: scale) { current = scaled }
+            enhancedImage = NSImage(cgImage: enhanced, size: NSSize(width: enhanced.width, height: enhanced.height))
+            resolutionLabel = "\(enhanced.width)×\(enhanced.height)" + (temporal ? " (MLX video frame)" : "")
+            progress = 1
+            status = "MLX neural rendering complete"
+            hasNeuralModel = true
+        } catch is CancellationError {
+            finishCancelled()
+        } catch {
+            lastError = error.localizedDescription
+            status = "MLX neural rendering failed"
+            hasNeuralModel = await mlxProcessor.isModelAvailable()
         }
-        progress = 0.55
-        if Task.isCancelled { finishCancelled(); return }
-
-        // The mask must match the post-upscale image dimensions. Using the source-size
-        // mask on a 2×/4× texture caused out-of-range mask reads in the Metal kernel.
-        status = "Generating enhancement mask…"
-        let mask = await maskGen.makeMask(
-            from: current,
-            automatic: settings.automaticMask,
-            custom: settings.customMaskURL,
-            feather: settings.effectiveMaskFeather
-        )
-        if Task.isCancelled { finishCancelled(); return }
-
-        status = "Detail enhancement…"
-        for pass in 0..<passes {
-            if Task.isCancelled { finishCancelled(); return }
-            if let result = metal.enhance(image: current, mask: mask, params: metalParams) {
-                current = result
-            }
-            progress = 0.55 + 0.40 * Double(pass + 1) / Double(passes)
-        }
-
-        if neuralBoost {
-            status = "Refining…"
-            if let back = resize(current, to: targetSize) {
-                current = back
-                if let result = metal.enhance(image: current, mask: mask, params: metalParams) {
-                    current = result
-                }
-            }
-        }
-
-        let size = NSSize(width: current.width, height: current.height)
-        enhancedImage = NSImage(cgImage: current, size: size)
-        let tag = videoPipeline.sourceURL != nil ? " (video preview)" : ""
-        resolutionLabel = "\(current.width)×\(current.height)\(tag)"
-        progress = 1.0
-        status = hasNeuralModel ? "Preview done (neural) — Export video for full clip" : "Preview done"
         isProcessing = false
     }
 
@@ -223,7 +177,7 @@ final class EnhancementEngine: ObservableObject {
         }
     }
 
-    /// Full-timeline neural enhance for video (slow on Air — one frame at a time).
+    /// Full-timeline video enhancement using one persistent MLX temporal stream.
     func enhanceAndExportVideo(settings: EnhancementSettings) {
         guard videoPipeline.sourceURL != nil else {
             lastError = "No video loaded"
@@ -231,71 +185,31 @@ final class EnhancementEngine: ObservableObject {
         }
         lastSettings = settings
         isProcessing = true
-        status = "Enhancing full video…"
+        status = "Starting MLX neural video render…"
         progress = 0
-
-        // Respect the user's selected scale and intensity. Do not force a destructive 2× pass.
-        let scale = settings.scale.multiplier
-        let intensity = settings.effectiveIntensity
-        let metalParams = settings.makeEnhanceParams()
-        let preferANE = settings.preferNeuralEngine
-        let tileSize = min(settings.tileSize, 192)
-        let overlap = settings.tileOverlap
-        let useTiles = settings.enableTileProcessing
-        let hasModel = hasNeuralModel
-        let automaticMask = settings.automaticMask
-        let customMaskURL = settings.customMaskURL
-        let maskFeather = settings.effectiveMaskFeather
-        let passes = settings.passes
-
+        let options = MLXEnhancementOptions(settings: settings)
         Task { @MainActor in
+            await self.mlxProcessor.resetSequence()
             let out = await self.videoPipeline.processVideo(
-                scale: scale,
+                scale: settings.scale.multiplier,
                 maxFrames: nil,
-                enhance: { cg in
-                    var current = cg
-                    if hasModel {
-                        self.upscaler.configure(
-                            preferNeuralEngine: preferANE,
-                            tileSize: tileSize,
-                            overlap: overlap
-                        )
-                        if let up = await self.upscaler.upscale(
-                            current, scale: scale, intensity: intensity, useTiling: useTiles
-                        ) {
-                            current = up
-                        } else if let s = self.lanczos(current, scale: scale) {
-                            current = s
-                        }
-                    } else if let s = self.lanczos(current, scale: scale) {
-                        current = s
-                    }
-                    let mask = await self.maskGen.makeMask(
-                        from: current,
-                        automatic: automaticMask,
-                        custom: customMaskURL,
-                        feather: maskFeather
-                    )
-                    for _ in 0..<passes {
-                        current = self.metal.enhance(image: current, mask: mask, params: metalParams) ?? current
-                    }
-                    return current
+                enhance: { [processor = self.mlxProcessor] cg, timestamp in
+                    try? await processor.process(cg, timestamp: timestamp, options: options, temporal: true)
                 },
                 progress: { p, msg in
-                    self.progress = p.isFinite
-                        ? min(1.0, max(0.0, p))
-                        : 0.0
+                    self.progress = p.isFinite ? min(1, max(0, p)) : 0
                     self.status = msg
                 }
             )
             self.isProcessing = false
             if let out {
                 self.resultURL = out
-                self.status = "Video saved — check Finder"
+                self.status = "MLX video saved — check Finder"
                 NSWorkspace.shared.activateFileViewerSelecting([out])
             } else {
-                self.lastError = "Video enhance failed — try a shorter clip or Scale 2×"
+                self.lastError = "MLX video export failed. Check that NR.dlss is installed and try a shorter clip."
             }
+            await self.mlxProcessor.resetSequence()
         }
     }
 }
