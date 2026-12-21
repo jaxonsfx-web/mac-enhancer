@@ -102,7 +102,7 @@ final class EnhancementEngine: ObservableObject {
             from: cgOriginal,
             automatic: settings.automaticMask,
             custom: settings.customMaskURL,
-            feather: Float(settings.maskFeather)
+            feather: settings.effectiveMaskFeather
         )
         progress = 0.12
         if Task.isCancelled { finishCancelled(); return }
