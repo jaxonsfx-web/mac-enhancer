@@ -72,7 +72,7 @@ struct DLSSStylePanel: View {
                         .foregroundStyle(selected ? AppTheme.textPrimary : AppTheme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(selected ? AppTheme.segmentFill : AppTheme.segmentIdle)
+                        .background(selected ? AppTheme.segmentFill : AppTheme.field)
                 }
                 .buttonStyle(.plain)
             }
