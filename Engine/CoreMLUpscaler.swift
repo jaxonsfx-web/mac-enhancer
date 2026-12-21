@@ -66,7 +66,8 @@ final class CoreMLUpscaler {
         }
 
         let archiveURL = modelsDirectory.appendingPathComponent("RealESRGAN-x4plus.mlpackage.zip")
-        let (temporaryURL, response) = try await URLSession.shared.download(for: Self.modelURL)
+        let request = URLRequest(url: Self.modelURL)
+        let (temporaryURL, response) = try await URLSession.shared.download(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw ModelInstallError.downloadFailed("The model host returned HTTP \(http.statusCode).")
         }
@@ -125,7 +126,7 @@ final class CoreMLUpscaler {
     }
 
     private func compileAndLoad(_ packageURL: URL, compiledURL: URL) async throws {
-        let compiled = try MLModel.compileModel(at: packageURL)
+        let compiled = try await MLModel.compileModel(at: packageURL)
         if FileManager.default.fileExists(atPath: compiledURL.path) {
             try FileManager.default.removeItem(at: compiledURL)
         }
