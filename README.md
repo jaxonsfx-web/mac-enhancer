@@ -72,3 +72,16 @@ Portable patterns: jobs, paths, naming, settings, ffmpeg helpers, Core ML runner
 - Not NVIDIA DLSS (no engine motion vectors).
 - Video temporal consistency is basic (per-frame).
 - Real-time 4K neural preview is not the design target.
+
+
+## Experimental MLX neural-rendering backend
+
+The project now pins the upstream MLX-DLSS Swift package at revision `0ca2dea` and requires macOS 26 / Xcode Swift 6.2 for this backend.
+
+Prepare the neural model locally (the DLL is not included):
+
+```bash
+./scripts/prepare-dlss-model.sh /path/to/nvngx_dlssnr.dll
+```
+
+The prepared model is written to `Models/NR.dlss`. Do not commit the DLL, extracted weights, or model package. This is an experimental Apple Silicon port, not NVIDIA's official DLSS runtime and not guaranteed to match NVIDIA output.
