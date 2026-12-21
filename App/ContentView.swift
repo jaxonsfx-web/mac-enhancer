@@ -89,7 +89,7 @@ struct ContentView: View {
                 Circle()
                     .fill(engine.hasNeuralModel ? AppTheme.success : AppTheme.textTertiary)
                     .frame(width: 7, height: 7)
-                Text(engine.hasNeuralModel ? "MLX Neural" : "Model Missing")
+                Text(engine.hasNeuralModel ? "Core ML Neural" : "Model Not Downloaded")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(engine.hasNeuralModel ? AppTheme.success : AppTheme.textTertiary)
             }
