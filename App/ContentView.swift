@@ -161,7 +161,10 @@ struct ContentView: View {
 
             if engine.isProcessing {
                 VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: min(1, max(0, engine.progress)))
+                    let safeProgress = engine.progress.isFinite
+                        ? min(1.0, max(0.0, engine.progress))
+                        : 0.0
+                    ProgressView(value: safeProgress, total: 1.0)
                         .tint(AppTheme.accent)
                     Text(engine.status)
                         .font(.system(size: 11, weight: .medium, design: .rounded))
