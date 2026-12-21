@@ -1,38 +1,29 @@
 # Build NeuralEnhancer
 
-Requirements: Apple Silicon, macOS 26+, Xcode 26 / Swift 6.2+, and XcodeGen.
+Requirements: Apple Silicon recommended, macOS 15+, Xcode 16+, and XcodeGen.
 
 ```bash
 brew install xcodegen
 cd ~/mac-enhancer
-git pull origin main
+git pull --ff-only origin main
 xcodegen generate
 open NeuralEnhancer.xcodeproj
 ```
 
-In Xcode, select the **NeuralEnhancer** scheme and **My Mac**, then press ⌘B.
+In Xcode, select **NeuralEnhancer** and **My Mac**, then press ⌘B.
 
-## Prepare the neural model
+## Neural model
 
-The app uses the upstream MLX-DLSS neural-rendering transformer. The weights are not included in this repository.
+No manual model setup is required. On the first Enhance or Export video action, the app downloads the BSD-3-Clause Real-ESRGAN x4plus Core ML model from Hugging Face, verifies its SHA-256 checksum, extracts and compiles it, and installs it in:
 
-Obtain a compatible `nvngx_dlssnr.dll` through a source you are legally permitted to use, then run:
+`~/Library/Application Support/NeuralEnhancer/Models/`
 
-```bash
-./scripts/prepare-dlss-model.sh /path/to/nvngx_dlssnr.dll
-```
-
-This creates `Models/NR.dlss`. Alternatively, place the prepared directory at:
-
-`~/Library/Application Support/NeuralEnhancer/Models/NR.dlss`
-
-Never commit or redistribute the DLL or extracted model weights without checking the applicable rights.
+The model is approximately 31 MB. An internet connection is required once. Later runs use the local compiled model. No NVIDIA DLL, NVIDIA runtime, or MLX-DLSS package is used.
 
 ## Processing
 
-- Image preview: MLX neural rendering, single-frame mode.
-- Video export: MLX neural rendering with sequential temporal history and optical-flow estimation.
-- MP4 export: existing video pipeline and audio muxing retained.
-- Scale: output resize after neural rendering; it is not learned super-resolution.
+- Images: tiled Real-ESRGAN x4plus inference using Core ML.
+- Videos: sequential frame extraction, Core ML inference, H.264 encoding, and optional audio muxing if FFmpeg is installed.
+- Apple Neural Engine is selected through Core ML when available, with Core ML-managed fallback to CPU.
 
-If the model is missing or cannot be loaded, the app reports the error instead of silently using the old classical filter path.
+This is a Real-ESRGAN based enhancer, not an exact implementation of NVIDIA DLSS.
