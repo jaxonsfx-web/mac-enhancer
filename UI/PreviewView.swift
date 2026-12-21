@@ -7,42 +7,51 @@ struct PreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Color.black
+                RadialGradient(
+                    colors: [Color(red: 0.10, green: 0.10, blue: 0.13), AppTheme.background],
+                    center: .center, startRadius: 40, endRadius: 500
+                )
                 if let img = displayImage {
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .shadow(color: .black.opacity(0.45), radius: 24, y: 8)
-                        .padding(20)
+                        .shadow(color: .black.opacity(0.5), radius: 28, y: 12)
+                        .padding(28)
+                        .animation(.easeInOut(duration: 0.2), value: showOriginal)
                 } else {
-                    VStack(spacing: 14) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 44, weight: .light))
-                            .foregroundStyle(AppTheme.textTertiary)
-                        Text("Import an image or video to begin")
-                            .font(.system(size: 14))
-                            .foregroundStyle(AppTheme.textSecondary)
-                        Text("Drop media or use Import in the sidebar")
-                            .font(.system(size: 12))
+                    VStack(spacing: 16) {
+                        ZStack {
+                            Circle()
+                                .fill(AppTheme.panel)
+                                .frame(width: 72, height: 72)
+                            Image(systemName: "photo.on.rectangle.angled")
+                                .font(.system(size: 28, weight: .light))
+                                .foregroundStyle(AppTheme.accent.opacity(0.8))
+                        }
+                        Text("Drop in a photo or video")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Text("Import → tweak settings → Enhance")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(AppTheme.textTertiary)
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 16) {
+            HStack(spacing: 14) {
                 HStack(spacing: 8) {
                     Text("Original")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(showOriginal ? AppTheme.textPrimary : AppTheme.textTertiary)
                     Toggle("", isOn: $showOriginal)
                         .toggleStyle(.switch)
-                        .tint(AppTheme.accent)
+                        .tint(AppTheme.accentPink)
                         .labelsHidden()
                         .controlSize(.small)
                     Text("Enhanced")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(!showOriginal ? AppTheme.textPrimary : AppTheme.textTertiary)
                 }
 
@@ -50,32 +59,30 @@ struct PreviewView: View {
 
                 if let label = engine.resolutionLabel {
                     Text(label)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .background(AppTheme.field)
                         .clipShape(Capsule())
                 }
 
                 Label(
-                    engine.hasNeuralModel ? "Neural" : "Classical",
+                    engine.hasNeuralModel ? "Neural AI" : "Classical",
                     systemImage: engine.hasNeuralModel ? "cpu" : "paintbrush.pointed"
                 )
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(engine.hasNeuralModel ? AppTheme.accent : AppTheme.textSecondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
                 .background((engine.hasNeuralModel ? AppTheme.accent : AppTheme.textSecondary).opacity(0.12))
                 .clipShape(Capsule())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(AppTheme.panel)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(AppTheme.panel.opacity(0.95))
             .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(AppTheme.border)
-                    .frame(height: 1)
+                Rectangle().fill(AppTheme.border).frame(height: 1)
             }
         }
     }
