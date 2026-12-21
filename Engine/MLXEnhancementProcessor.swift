@@ -17,6 +17,7 @@ struct MLXEnhancementOptions: Sendable {
     let automaticMask: Bool
     let detailStrength: Float
     let colourStrength: Float
+    let performancePreset: PerformancePreset
 
     @MainActor
     init(settings: EnhancementSettings) {
@@ -28,6 +29,7 @@ struct MLXEnhancementOptions: Sendable {
         automaticMask = settings.automaticMask
         detailStrength = min(2, max(0, Float(settings.localStructureStrength)))
         colourStrength = min(2, max(0, Float(settings.nrColorStrength)))
+        performancePreset = settings.performancePreset
     }
 
     var featureControls: NeuralRenderingFeatureControls {
@@ -59,6 +61,7 @@ actor MLXEnhancementProcessor {
     private var opticalFlow: NativeOpticalFlow?
     private var outputWriter: MLXPixelBufferWriter?
     private var loadedModelURL: URL?
+    private var loadedPreset: PerformancePreset?
     private var frameWidth = 0
     private var frameHeight = 0
     private var frameIndex: UInt64 = 0
@@ -76,19 +79,33 @@ actor MLXEnhancementProcessor {
 
     func isModelAvailable() -> Bool { Self.findModel() != nil }
 
-    func loadModel() throws {
+    func loadModel(for preset: PerformancePreset) throws {
         guard let url = Self.findModel() else {
             renderer = nil
             loadedModelURL = nil
             throw MLXMediaError("NR.dlss was not found. Run scripts/prepare-dlss-model.sh with your legally obtained nvngx_dlssnr.dll, then put NR.dlss in Models/ or Application Support/NeuralEnhancer/Models/.")
         }
-        if loadedModelURL == url, renderer != nil { return }
+        if loadedModelURL == url, loadedPreset == preset, renderer != nil { return }
+        let mode: MLXExecutionMode
+        let precision: MLXComputePrecision
+        switch preset {
+        case .quality:
+            mode = .eager
+            precision = .float32
+        case .balanced:
+            mode = .metalFused
+            precision = .float16
+        case .performance:
+            mode = .int8Fast
+            precision = .float16
+        }
         renderer = try MLXNeuralRenderingDeviceTemporalBackend(
             packageURL: url,
-            executionMode: .metalFused,
-            computePrecision: .float16
+            executionMode: mode,
+            computePrecision: precision
         )
         loadedModelURL = url
+        loadedPreset = preset
         resetSequence()
     }
 
@@ -104,7 +121,7 @@ actor MLXEnhancementProcessor {
 
     func process(_ image: CGImage, timestamp: Double, options: MLXEnhancementOptions,
                  temporal: Bool) async throws -> CGImage {
-        if renderer == nil || loadedModelURL != Self.findModel() { try loadModel() }
+        if renderer == nil || loadedModelURL != Self.findModel() || loadedPreset != options.performancePreset { try loadModel(for: options.performancePreset) }
         guard let renderer else { throw MLXMediaError("The MLX neural renderer is not loaded.") }
         try Task.checkCancellation()
 
