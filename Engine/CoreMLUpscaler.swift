@@ -1,3 +1,4 @@
+import Foundation
 import CoreML
 import CoreImage
 import CoreGraphics
