@@ -15,6 +15,7 @@ final class EnhancementEngine: ObservableObject {
     @Published var resolutionLabel: String?
     @Published var lastError: String?
     @Published var hasNeuralModel = false
+    private var lastSettings: EnhancementSettings?
 
     private let metal = MetalProcessor()
     private let upscaler = CoreMLUpscaler()
@@ -55,7 +56,7 @@ final class EnhancementEngine: ObservableObject {
 
         let ext = url.pathExtension.lowercased()
         if ["mp4", "mov", "m4v"].contains(ext) {
-            status = "Video loaded — Process enhances preview; Export runs full timeline"
+            status = "Video loaded — Preview frame = Enhance · Full clip = Export video"
             videoPipeline.sourceURL = url
             Task {
                 if let preview = await videoPipeline.firstFrame(from: url) {
@@ -80,11 +81,12 @@ final class EnhancementEngine: ObservableObject {
     func process(settings: EnhancementSettings) async {
         guard let original = originalImage,
               let cgOriginal = original.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            lastError = "No image loaded — tap Import first"
+            lastError = "No media loaded — tap Import first"
             return
         }
 
         processTask?.cancel()
+        lastSettings = settings
         isProcessing = true
         progress = 0
         lastError = nil
@@ -115,13 +117,10 @@ final class EnhancementEngine: ObservableObject {
         var current = cgOriginal
 
         if scale > 1.01 && hasNeuralModel {
-            status = "Neural upscale…"
+            status = videoPipeline.sourceURL != nil ? "Neural preview frame…" : "Neural upscale…"
             upscaler.configure(preferNeuralEngine: preferANE, tileSize: tileSize, overlap: overlap)
             if let upscaled = await upscaler.upscale(
-                current,
-                scale: scale,
-                intensity: max(intensity, 0.85),
-                useTiling: useTiles
+                current, scale: scale, intensity: max(intensity, 0.85), useTiling: useTiles
             ) {
                 current = upscaled
             } else if let scaled = lanczos(current, scale: scale) {
@@ -129,9 +128,7 @@ final class EnhancementEngine: ObservableObject {
             }
         } else if scale > 1.01 {
             status = "Scaling…"
-            if let scaled = lanczos(current, scale: scale) {
-                current = scaled
-            }
+            if let scaled = lanczos(current, scale: scale) { current = scaled }
         }
         progress = 0.55
         if Task.isCancelled { finishCancelled(); return }
@@ -157,9 +154,10 @@ final class EnhancementEngine: ObservableObject {
 
         let size = NSSize(width: current.width, height: current.height)
         enhancedImage = NSImage(cgImage: current, size: size)
-        resolutionLabel = "\(current.width)×\(current.height)"
+        let tag = videoPipeline.sourceURL != nil ? " (video preview)" : ""
+        resolutionLabel = "\(current.width)×\(current.height)\(tag)"
         progress = 1.0
-        status = hasNeuralModel ? "Done (neural)" : "Done (classical)"
+        status = hasNeuralModel ? "Preview done (neural) — Export video for full clip" : "Preview done"
         isProcessing = false
     }
 
@@ -190,12 +188,11 @@ final class EnhancementEngine: ObservableObject {
     }
 
     func export() {
-        guard let image = enhancedImage else { return }
-
         if videoPipeline.sourceURL != nil {
-            exportVideo()
+            enhanceAndExportVideo(settings: lastSettings ?? EnhancementSettings())
             return
         }
+        guard let image = enhancedImage else { return }
 
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png, .jpeg]
@@ -221,37 +218,65 @@ final class EnhancementEngine: ObservableObject {
         }
     }
 
-    private func exportVideo() {
+    /// Full-timeline neural enhance for video (slow on Air — one frame at a time).
+    func enhanceAndExportVideo(settings: EnhancementSettings) {
+        guard videoPipeline.sourceURL != nil else {
+            lastError = "No video loaded"
+            return
+        }
+        lastSettings = settings
         isProcessing = true
-        status = "Exporting video…"
+        status = "Enhancing full video…"
         progress = 0
 
+        let scale = max(settings.scale.multiplier, 2.0)
+        let intensity = max(settings.effectiveIntensity, 0.75)
+        let metalParams = settings.makeEnhanceParams()
+        let preferANE = settings.preferNeuralEngine
+        let tileSize = min(settings.tileSize, 192)
+        let overlap = settings.tileOverlap
+        let useTiles = settings.enableTileProcessing
+        let hasModel = hasNeuralModel
+
         Task { @MainActor in
-            let out = await videoPipeline.processVideo(
-                settings: EnhancementSettings(),
-                enhance: { cg, _ in
-                    let mask = await self.maskGen.makeMask(from: cg, automatic: true, custom: nil, feather: 0.25)
-                    let params = EnhanceParams(
-                        intensity: 0.7, localTone: 0.4, localStructure: 0.55,
-                        skinStrength: 0.35, colorStrength: 0.5, tonePreserve: 0.6,
-                        grainPreserve: 0.35, faceProtect: 0.7, feather: 0.25
+            let out = await self.videoPipeline.processVideo(
+                scale: scale,
+                maxFrames: nil,
+                enhance: { cg in
+                    var current = cg
+                    if hasModel {
+                        self.upscaler.configure(
+                            preferNeuralEngine: preferANE,
+                            tileSize: tileSize,
+                            overlap: overlap
+                        )
+                        if let up = await self.upscaler.upscale(
+                            current, scale: scale, intensity: intensity, useTiling: useTiles
+                        ) {
+                            current = up
+                        } else if let s = self.lanczos(current, scale: scale) {
+                            current = s
+                        }
+                    } else if let s = self.lanczos(current, scale: scale) {
+                        current = s
+                    }
+                    let mask = await self.maskGen.makeMask(
+                        from: current, automatic: true, custom: nil, feather: 0.25
                     )
-                    return self.metal.enhance(image: cg, mask: mask, params: params) ?? cg
+                    return self.metal.enhance(image: current, mask: mask, params: metalParams) ?? current
                 },
                 progress: { p, msg in
-                    Task { @MainActor in
-                        self.progress = p
-                        self.status = msg
-                    }
+                    self.progress = p
+                    self.status = msg
                 }
             )
             self.isProcessing = false
             if let out {
                 self.resultURL = out
-                self.status = "Video exported → \(out.lastPathComponent)"
+                self.status = "Video saved — check Finder"
                 NSWorkspace.shared.activateFileViewerSelecting([out])
             } else {
-                self.lastError = "Video export failed"
+                self.lastError = "Video enhance failed — try a shorter clip or Scale 2×"
             }
         }
     }
