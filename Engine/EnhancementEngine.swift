@@ -266,7 +266,9 @@ final class EnhancementEngine: ObservableObject {
                     return self.metal.enhance(image: current, mask: mask, params: metalParams) ?? current
                 },
                 progress: { p, msg in
-                    self.progress = p
+                    self.progress = p.isFinite
+                        ? min(1.0, max(0.0, p))
+                        : 0.0
                     self.status = msg
                 }
             )
