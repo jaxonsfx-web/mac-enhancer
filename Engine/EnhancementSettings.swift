@@ -9,10 +9,10 @@ enum NRStyle: String, CaseIterable, Identifiable {
 }
 
 enum ScaleFactor: String, CaseIterable, Identifiable {
-    case original = "Original"
-    case x15      = "1.5x"
-    case x2       = "2x"
-    case x4       = "4x"
+    case original = "Source (Original)"
+    case x15      = "1.5×"
+    case x2       = "2×"
+    case x4       = "4×"
     var id: String { rawValue }
     var multiplier: Float {
         switch self {
@@ -25,8 +25,8 @@ enum ScaleFactor: String, CaseIterable, Identifiable {
 }
 
 enum PerformancePreset: String, CaseIterable, Identifiable {
-    case quality    = "Quality"
-    case balanced   = "Balanced"
+    case quality     = "Quality"
+    case balanced    = "Balanced"
     case performance = "Performance"
     var id: String { rawValue }
     var hint: String {
@@ -60,7 +60,8 @@ final class EnhancementSettings: ObservableObject {
     @Published var tonePreservation: Double = 0.70
     @Published var faceSkinProtection: Double = 0.80
     @Published var grainPreservation: Double = 0.40
-    @Published var maskFeather: Double = 0.25
+    /// UI is 0...128 px; Metal uses effectiveMaskFeather (0...1)
+    @Published var maskFeather: Double = 32
     @Published var customMaskURL: URL? = nil
 
     // Performance (Air)
@@ -70,9 +71,10 @@ final class EnhancementSettings: ObservableObject {
 
     // Derived
     var effectiveIntensity: Float { Float(nrIntensity) }
+    /// Shader-facing feather in 0...1 (UI is 0...128 px)
+    var effectiveMaskFeather: Float { Float(min(1.0, max(0.0, maskFeather / 128.0))) }
     var passes: Int { max(1, min(4, Int(nrPasses.rounded()))) }
 
-    /// Tile size used by CoreMLUpscaler – smaller = cooler on Air
     var tileSize: Int {
         switch performancePreset {
         case .quality:     return 256
