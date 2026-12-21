@@ -159,34 +159,36 @@ final class CoreMLUpscaler {
         useTiling: Bool
     ) async -> CGImage? {
         guard model != nil else { return nil }
-        guard let neural = await tiledInference(image, useTiling: useTiling) else { return nil }
-
         let targetScale = max(1, scale)
-        let scaledNeural: CGImage
-        if abs(targetScale - Float(modelScale)) > 0.001 {
-            guard let resized = lanczos(neural, scale: targetScale / Float(modelScale)) else { return nil }
-            scaledNeural = resized
-        } else {
-            scaledNeural = neural
-        }
+        guard let neural = await tiledInference(
+            image, useTiling: useTiling, outputScale: targetScale
+        ) else { return nil }
 
-        guard abs(targetScale - Float(modelScale)) > 0.001 || intensity < 0.999 else {
-            return scaledNeural
-        }
-        guard let classical = lanczos(image, scale: targetScale) else { return scaledNeural }
-        return blend(neural: scaledNeural, classical: classical, intensity: intensity) ?? scaledNeural
+        guard intensity < 0.999 else { return neural }
+        guard let classical = lanczos(image, scale: targetScale) else { return neural }
+        return blend(neural: neural, classical: classical, intensity: intensity) ?? neural
     }
 
-    private func tiledInference(_ image: CGImage, useTiling: Bool) async -> CGImage? {
+    /// In tiled mode, resize each neural tile before compositing. This avoids
+    /// allocating a full 4x intermediate frame when the requested output is 1x/2x.
+    private func tiledInference(
+        _ image: CGImage,
+        useTiling: Bool,
+        outputScale: Float
+    ) async -> CGImage? {
         guard let model else { return nil }
         let srcW = image.width
         let srcH = image.height
-        let outW = srcW * modelScale
-        let outH = srcH * modelScale
 
         if !useTiling || (srcW <= modelTile && srcH <= modelTile) {
-            return await inferTile(image, model: model)
+            guard let full = await inferTile(image, model: model) else { return nil }
+            return abs(outputScale - Float(modelScale)) < 0.001
+                ? full
+                : lanczos(full, scale: outputScale / Float(modelScale))
         }
+
+        let outW = max(1, Int((Double(srcW) * Double(outputScale)).rounded()))
+        let outH = max(1, Int((Double(srcH) * Double(outputScale)).rounded()))
         guard let destCtx = makeContext(width: outW, height: outH) else { return nil }
 
         let tile = min(modelTile, max(64, tileSize))
@@ -198,16 +200,25 @@ final class CoreMLUpscaler {
                 let tileW = min(tile, srcW - x)
                 let tileH = min(tile, srcH - y)
                 guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: tileW, height: tileH)),
-                      let upscaled = await inferTile(cropped, model: model) else {
+                      let upscaled = await inferTile(cropped, model: model),
+                      let valid = upscaled.cropping(to: CGRect(
+                        x: 0, y: 0,
+                        width: min(tileW * modelScale, upscaled.width),
+                        height: min(tileH * modelScale, upscaled.height)
+                      )) else {
                     return nil
                 }
-                let validW = min(tileW * modelScale, upscaled.width)
-                let validH = min(tileH * modelScale, upscaled.height)
-                let destX = x * modelScale
-                let destY = y * modelScale
-                if let valid = upscaled.cropping(to: CGRect(x: 0, y: 0, width: validW, height: validH)) {
-                    destCtx.draw(valid, in: CGRect(x: destX, y: destY, width: validW, height: validH))
-                }
+
+                let destX = Int((Double(x) * Double(outputScale)).rounded())
+                let destY = Int((Double(y) * Double(outputScale)).rounded())
+                let destRight = Int((Double(x + tileW) * Double(outputScale)).rounded())
+                let destBottom = Int((Double(y + tileH) * Double(outputScale)).rounded())
+                destCtx.interpolationQuality = .high
+                destCtx.draw(valid, in: CGRect(
+                    x: destX, y: destY,
+                    width: max(1, destRight - destX),
+                    height: max(1, destBottom - destY)
+                ))
                 x += step
                 await Task.yield()
             }
