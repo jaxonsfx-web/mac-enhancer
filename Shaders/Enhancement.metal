@@ -65,26 +65,34 @@ kernel void enhanceKernel(
     float3 detail = src - blur3;
     float3 wideDetail = src - blur5;
 
-    float amt = clamp(p.localStructure * p.intensity * 1.35, 0.0, 1.75);
-    float3 sharpened = src + detail * amt + wideDetail * amt * 0.25;
-    sharpened += detail * p.skinStrength * p.intensity * 0.4;
+    // Sharpen luminance edges gently; avoid amplifying chroma noise and film grain.
+    float detailLuma = dot(detail, float3(0.2126, 0.7152, 0.0722));
+    float edge = smoothstep(0.010, 0.055, abs(detailLuma));
+    float structure = clamp(p.localStructure * p.intensity, 0.0, 1.0);
+    float3 sharpened = src
+        + detail * (structure * 0.42 * edge)
+        + wideDetail * (structure * 0.06);
 
-    float mid = 0.5;
-    float3 toned = sharpened + (sharpened - mid) * p.localTone * p.intensity * 0.7;
+    // Keep local contrast subtle to avoid crushed highlights and harsh shadows.
+    float toneAmount = clamp(p.localTone * p.intensity * 0.16, 0.0, 0.12);
+    float3 toned = sharpened + (sharpened - 0.5) * toneAmount;
 
     float luma = dot(toned, float3(0.2126, 0.7152, 0.0722));
-    float sat = 1.0 + p.colorStrength * p.intensity * 0.45;
-    float3 colored = mix(float3(luma), toned, sat);
+    float saturation = 1.0 + clamp(p.colorStrength, 0.0, 1.0) * 0.10;
+    float3 colored = mix(float3(luma), toned, saturation);
 
-    float3 grain = detail * p.grainPreserve * 0.85;
-    float3 withGrain = colored + grain;
+    // Grain preservation means retaining source texture, not inventing extra grain.
+    float3 withTexture = mix(colored, src + detail * 0.10, clamp(p.grainPreserve, 0.0, 1.0) * 0.12);
 
-    float enhanceMix = clamp(p.intensity * (0.55 + m * 0.45), 0.0, 1.0);
-    enhanceMix *= mix(1.0, 1.0 - p.faceProtect * 0.85, 1.0 - m);
-    float3 enhanced = mix(src, withGrain, enhanceMix);
+    float faceMask = 1.0 - m;
+    float protection = clamp(p.faceProtect, 0.0, 1.0) * faceMask;
+    float enhanceMix = clamp(p.intensity * m * (1.0 - protection), 0.0, 0.65);
+    float3 enhanced = mix(src, withTexture, enhanceMix);
 
-    float preserve = clamp(p.tonePreserve * (1.0 - p.intensity * 0.35), 0.0, 0.85);
-    float3 finalRGB = mix(enhanced, src, preserve);
+    // Tone preservation keeps the result close to the original colour and exposure.
+    float preserve = clamp(p.tonePreserve, 0.0, 0.95);
+    float3 finalRGB = mix(enhanced, src, preserve * 0.45);
+    finalRGB = clamp(finalRGB, 0.0, 1.0);
 
     float dither = (fract(sin(dot(float2(gid), float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     finalRGB = clamp(finalRGB + dither, 0.0, 1.0);
