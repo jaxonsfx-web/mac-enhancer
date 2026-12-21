@@ -23,9 +23,6 @@ struct DLSSStylePanel: View {
 
                 SliderRow(title: "NR Intensity", value: $settings.nrIntensity,
                           defaultValue: 0.38, showReset: true)
-                SliderRow(title: "NR Passes", value: $settings.nrPasses,
-                          range: 1...4, step: 1, decimals: 0,
-                          defaultValue: 1, showReset: true)
                 SliderRow(title: "Local Tone Strength", value: $settings.localToneStrength,
                           defaultValue: 0.16, showReset: true)
                 SliderRow(title: "Local Structure Strength", value: $settings.localStructureStrength,
