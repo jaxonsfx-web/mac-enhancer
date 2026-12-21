@@ -7,53 +7,116 @@ struct DLSSStylePanel: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("NR Style")
-                        .font(.subheadline)
+                        .font(.system(size: 13))
                         .foregroundStyle(AppTheme.textSecondary)
-                    Spacer()
-                    Picker("", selection: $settings.nrStyle) {
-                        ForEach(NRStyle.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
+                    stylePicker
                 }
 
-                HStack {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Scale")
-                        .font(.subheadline)
+                        .font(.system(size: 13))
                         .foregroundStyle(AppTheme.textSecondary)
-                    Spacer()
-                    Picker("", selection: $settings.scale) {
-                        ForEach(ScaleFactor.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
+                    scaleMenu
                 }
 
-                SliderRow(title: "NR Intensity", value: $settings.nrIntensity)
-                SliderRow(title: "NR Passes", value: $settings.nrPasses, range: 1...4, step: 1)
-                SliderRow(title: "Local Tone Strength", value: $settings.localToneStrength)
-                SliderRow(title: "Local Structure Strength", value: $settings.localStructureStrength)
-                SliderRow(title: "Skin Structure Strength", value: $settings.skinStructureStrength)
+                SliderRow(title: "NR Intensity", value: $settings.nrIntensity,
+                          defaultValue: 0.65, showReset: true)
+                SliderRow(title: "NR Passes", value: $settings.nrPasses,
+                          range: 1...4, step: 1, decimals: 0,
+                          defaultValue: 1, showReset: true)
+                SliderRow(title: "Local Tone Strength", value: $settings.localToneStrength,
+                          defaultValue: 0.40, showReset: true)
+                SliderRow(title: "Local Structure Strength", value: $settings.localStructureStrength,
+                          defaultValue: 0.55, showReset: true)
+                SliderRow(title: "Skin Structure Strength", value: $settings.skinStructureStrength,
+                          defaultValue: 0.35, showReset: true)
 
                 Toggle(isOn: $settings.automaticMask) {
-                    Text("Automatic Mask").font(.subheadline)
+                    Text("Automatic Mask")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.textPrimary)
                 }
                 .toggleStyle(.switch)
                 .tint(AppTheme.accent)
+                .padding(.top, 4)
             }
-            .padding(.top, 10)
+            .padding(.top, 12)
         } label: {
-            Label("DLSS Neural Model", systemImage: "brain.head.profile")
-                .font(.headline)
-                .foregroundStyle(AppTheme.textPrimary)
+            panelHeader("DLSS Neural Model")
         }
-        .padding(14)
+        .padding(AppTheme.panelPadding)
         .background(AppTheme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.corner, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.corner, style: .continuous)
+                .stroke(AppTheme.border, lineWidth: 1)
+        )
         .onChange(of: settings.nrStyle) { _, style in
             settings.applyStylePreset(style)
         }
+    }
+
+    private var stylePicker: some View {
+        HStack(spacing: 0) {
+            ForEach(NRStyle.allCases) { style in
+                let selected = settings.nrStyle == style
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        settings.nrStyle = style
+                    }
+                } label: {
+                    Text(style.rawValue)
+                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? AppTheme.textPrimary : AppTheme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(selected ? AppTheme.segmentFill : AppTheme.segmentIdle)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(AppTheme.field)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.cornerSmall, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.cornerSmall, style: .continuous)
+                .stroke(AppTheme.borderStrong, lineWidth: 1)
+        )
+    }
+
+    private var scaleMenu: some View {
+        Menu {
+            ForEach(ScaleFactor.allCases) { s in
+                Button(s.rawValue) { settings.scale = s }
+            }
+        } label: {
+            HStack {
+                Text(settings.scale.rawValue)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(AppTheme.field)
+            .clipShape(RoundedRectangle(cornerRadius: AppTheme.cornerSmall, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.cornerSmall, style: .continuous)
+                    .stroke(AppTheme.borderStrong, lineWidth: 1)
+            )
+        }
+        .menuStyle(.borderlessButton)
+    }
+
+    private func panelHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(AppTheme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
