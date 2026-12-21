@@ -2,12 +2,12 @@ name: NeuralEnhancer
 options:
   bundleIdPrefix: com.jaxonsfx
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
-    SWIFT_VERSION: "5.9"
-    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "6.2"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
     PRODUCT_NAME: NeuralEnhancer
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_NSHumanReadableCopyright: "NeuralEnhancer"
@@ -16,10 +16,22 @@ settings:
     INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Import photos and videos to enhance."
     COMBINE_HIDPI_IMAGES: YES
     ENABLE_HARDENED_RUNTIME: YES
+packages:
+  MLX-DLSS:
+    url: https://github.com/iamwavecut/MLX-DLSS
+    revision: 0ca2dea
+
 targets:
   NeuralEnhancer:
     type: application
     platform: macOS
+    dependencies:
+      - package: MLX-DLSS
+        product: DLSSCore
+      - package: MLX-DLSS
+        product: DLSSMLX
+      - package: MLX-DLSS
+        product: DLSSMedia
     sources:
       - path: App
       - path: UI
