@@ -60,7 +60,7 @@ struct DLSSStylePanel: View {
 
     private var stylePicker: some View {
         HStack(spacing: 0) {
-            ForEach(NRStyle.allCases) { style in
+            ForEach(NRStyle.allCases, id: \.self) { style in
                 let selected = settings.nrStyle == style
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) {
