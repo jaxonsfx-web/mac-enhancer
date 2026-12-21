@@ -25,7 +25,7 @@ final class VideoPipeline {
     func processVideo(
         scale: Float,
         maxFrames: Int? = nil,
-        enhance: @escaping (CGImage) async -> CGImage?,
+        enhance: @escaping (CGImage, Double) async -> CGImage?,
         progress: @escaping @MainActor (Double, String) -> Void
     ) async -> URL? {
 
@@ -104,7 +104,7 @@ final class VideoPipeline {
 
             do {
                 let (cg, _) = try await gen.image(at: t)
-                guard let enhanced = await enhance(cg) else {
+                guard let enhanced = await enhance(cg, t.seconds) else {
                     frameIndex += 1
                     continue
                 }
