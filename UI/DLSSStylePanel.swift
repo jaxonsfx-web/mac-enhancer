@@ -22,16 +22,16 @@ struct DLSSStylePanel: View {
                 }
 
                 SliderRow(title: "NR Intensity", value: $settings.nrIntensity,
-                          defaultValue: 0.65, showReset: true)
+                          defaultValue: 0.38, showReset: true)
                 SliderRow(title: "NR Passes", value: $settings.nrPasses,
                           range: 1...4, step: 1, decimals: 0,
                           defaultValue: 1, showReset: true)
                 SliderRow(title: "Local Tone Strength", value: $settings.localToneStrength,
-                          defaultValue: 0.40, showReset: true)
+                          defaultValue: 0.16, showReset: true)
                 SliderRow(title: "Local Structure Strength", value: $settings.localStructureStrength,
-                          defaultValue: 0.55, showReset: true)
+                          defaultValue: 0.28, showReset: true)
                 SliderRow(title: "Skin Structure Strength", value: $settings.skinStructureStrength,
-                          defaultValue: 0.35, showReset: true)
+                          defaultValue: 0.20, showReset: true)
 
                 Toggle(isOn: $settings.automaticMask) {
                     Text("Automatic Mask")
