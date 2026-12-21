@@ -4,6 +4,7 @@ import AppKit
 import CoreGraphics
 
 /// Frame-by-frame video enhance for MacBook Air.
+@MainActor
 final class VideoPipeline {
 
     var sourceURL: URL?
@@ -25,7 +26,7 @@ final class VideoPipeline {
     func processVideo(
         scale: Float,
         maxFrames: Int? = nil,
-        enhance: @escaping (CGImage, Double) async -> CGImage?,
+        enhance: @escaping @MainActor (CGImage, Double) async -> CGImage?,
         progress: @escaping @MainActor (Double, String) -> Void
     ) async -> URL? {
 
