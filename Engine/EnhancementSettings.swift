@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-enum NRStyle: String, CaseIterable, Identifiable {
+enum NRStyle: String, CaseIterable, Identifiable, Sendable {
     case `default` = "Default"
     case natural   = "Natural"
     case cinematic = "Cinematic"
