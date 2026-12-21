@@ -34,7 +34,7 @@ final class VideoPipeline {
 
         let asset = AVURLAsset(url: sourceURL)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first else {
-            await progress(0, "No video track")
+            progress(0, "No video track")
             return nil
         }
 
@@ -54,7 +54,7 @@ final class VideoPipeline {
         let estimated = max(1, Int(seconds * Double(fps)))
         let total = maxFrames.map { min(estimated, $0) } ?? estimated
 
-        await progress(0.02, "Preparing \(outW)×\(outH) @ \(String(format: "%.1f", fps))fps…")
+        progress(0.02, "Preparing \(outW)×\(outH) @ \(String(format: "%.1f", fps))fps…")
 
         let outURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("NeuralEnhanced_\(UUID().uuidString).mp4")
@@ -136,7 +136,7 @@ final class VideoPipeline {
 
             frameIndex += 1
             let p = 0.05 + 0.90 * Double(frameIndex) / Double(total)
-            await progress(p, "Video frame \(frameIndex)/\(total)")
+            progress(p, "Video frame \(frameIndex)/\(total)")
 
             if frameIndex % 4 == 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000)
@@ -147,17 +147,17 @@ final class VideoPipeline {
         await writer.finishWriting()
 
         if !ok || writer.status == .failed {
-            await progress(1, "Video export failed")
+            progress(1, "Video export failed")
             try? FileManager.default.removeItem(at: outURL)
             return nil
         }
 
         if let muxed = await muxAudio(video: outURL, source: sourceURL) {
-            await progress(1, "Video export complete")
+            progress(1, "Video export complete")
             return muxed
         }
 
-        await progress(1, "Video export complete")
+        progress(1, "Video export complete")
         return outURL
     }
 
