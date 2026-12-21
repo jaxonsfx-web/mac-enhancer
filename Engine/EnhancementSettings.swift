@@ -47,14 +47,6 @@ final class EnhancementSettings: ObservableObject {
     @Published var nrStyle: NRStyle = .default
     @Published var scale: ScaleFactor = .x2
     @Published var nrIntensity: Double = 0.38
-    @Published var localToneStrength: Double = 0.16
-    @Published var localStructureStrength: Double = 0.28
-    @Published var skinStructureStrength: Double = 0.20
-    @Published var automaticMask: Bool = true
-
-    @Published var applyDetailOnlyPreset: Bool = false
-    @Published var nrColorStrength: Double = 0.12
-
     @Published var performancePreset: PerformancePreset = .balanced
 
     var effectiveIntensity: Float { Float(nrIntensity) }
@@ -78,34 +70,10 @@ final class EnhancementSettings: ObservableObject {
 
     func applyStylePreset(_ style: NRStyle) {
         switch style {
-        case .default:
-            // Balanced, restrained enhancement for real-world video.
-            nrIntensity = 0.38
-            localToneStrength = 0.16
-            localStructureStrength = 0.28
-            skinStructureStrength = 0.20
-            nrColorStrength = 0.12
-        case .natural:
-            nrIntensity = 0.28
-            localToneStrength = 0.10
-            localStructureStrength = 0.20
-            skinStructureStrength = 0.16
-            nrColorStrength = 0.06
-        case .cinematic:
-            // A little more definition, without the crunchy oversharpened look.
-            nrIntensity = 0.48
-            localToneStrength = 0.22
-            localStructureStrength = 0.36
-            skinStructureStrength = 0.22
-            nrColorStrength = 0.16
+        case .default: nrIntensity = 0.38
+        case .natural: nrIntensity = 0.28
+        case .cinematic: nrIntensity = 0.48
         }
-    }
-
-    func applyDetailOnly() {
-        nrColorStrength = 0.05
-        nrIntensity = 0.32
-        localToneStrength = 0.12
-        localStructureStrength = 0.30
     }
 
     func applyPerformancePreset(_ preset: PerformancePreset) {
