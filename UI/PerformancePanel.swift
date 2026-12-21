@@ -2,51 +2,77 @@ import SwiftUI
 
 struct PerformancePanel: View {
     @ObservedObject var settings: EnhancementSettings
-    @State private var expanded = true
+    @State private var expanded = false
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Quality Preset")
-                        .font(.subheadline)
+                        .font(.system(size: 13))
                         .foregroundStyle(AppTheme.textSecondary)
-                    Spacer()
-                    Picker("", selection: $settings.performancePreset) {
-                        ForEach(PerformancePreset.allCases) { Text($0.rawValue).tag($0) }
+                    HStack(spacing: 0) {
+                        ForEach(PerformancePreset.allCases) { preset in
+                            let selected = settings.performancePreset == preset
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    settings.performancePreset = preset
+                                    settings.applyPerformancePreset(preset)
+                                }
+                            } label: {
+                                Text(preset.rawValue)
+                                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? AppTheme.textPrimary : AppTheme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(selected ? AppTheme.segmentFill : Color.clear)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
-                }
-                .onChange(of: settings.performancePreset) { _, preset in
-                    settings.applyPerformancePreset(preset)
+                    .padding(3)
+                    .background(AppTheme.field)
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.cornerSmall, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppTheme.cornerSmall, style: .continuous)
+                            .stroke(AppTheme.borderStrong, lineWidth: 1)
+                    )
                 }
 
                 Toggle(isOn: $settings.preferNeuralEngine) {
-                    Text("Prefer Neural Engine").font(.subheadline)
+                    Text("Prefer Neural Engine")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.textPrimary)
                 }
                 .toggleStyle(.switch)
                 .tint(AppTheme.accent)
 
                 Toggle(isOn: $settings.enableTileProcessing) {
-                    Text("Tiled Processing (large images)").font(.subheadline)
+                    Text("Tiled Processing")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.textPrimary)
                 }
                 .toggleStyle(.switch)
                 .tint(AppTheme.accent)
 
                 Text(settings.performancePreset.hint)
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.textSecondary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 10)
+            .padding(.top, 12)
         } label: {
-            Label("Performance (Air)", systemImage: "thermometer.medium")
-                .font(.headline)
+            Text("Performance (Air)")
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(AppTheme.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(14)
+        .padding(AppTheme.panelPadding)
         .background(AppTheme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.corner, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.corner, style: .continuous)
+                .stroke(AppTheme.border, lineWidth: 1)
+        )
     }
 }
