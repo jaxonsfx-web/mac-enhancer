@@ -186,9 +186,9 @@ final class EnhancementEngine: ObservableObject {
                             useTiling: true
                         )
                     },
-                    progress: { [weak self] value, message in
-                        self?.progress = value.isFinite ? min(1, max(0, value)) : 0
-                        self?.status = message
+                    progress: { [self] value, message in
+                        progress = value.isFinite ? min(1, max(0, value)) : 0
+                        status = message
                     }
                 )
                 isProcessing = false
