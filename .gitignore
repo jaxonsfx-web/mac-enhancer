@@ -10,6 +10,8 @@ build/
 # Models (large)
 Models/*.mlpackage/
 Models/*.mlmodelc/
+Models/*.mlpackage.zip
+Models/RealESRGAN*/
 *.pth
 *.onnx
 
