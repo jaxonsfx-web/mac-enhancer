@@ -231,7 +231,10 @@ final class CoreMLUpscaler {
             guard let buffer = prediction.featureValue(for: modelOutputName)?.imageBufferValue else {
                 return nil
             }
-            return cgImage(from: buffer)
+            guard let rendered = cgImage(from: buffer) else { return nil }
+            let validWidth = min(rendered.width, tile.width * modelScale)
+            let validHeight = min(rendered.height, tile.height * modelScale)
+            return rendered.cropping(to: CGRect(x: 0, y: 0, width: validWidth, height: validHeight))
         } catch {
             print("[CoreMLUpscaler] inference failed: \(error.localizedDescription)")
             return nil
