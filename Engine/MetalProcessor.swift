@@ -4,8 +4,21 @@ import CoreGraphics
 import AppKit
 import CoreImage
 
-/// Classical enhancement path. Every UI slider maps into EnhanceParams.
-final class MetalProcessor {
+/// Must match Enhancement.metal struct layout exactly (all Float32).
+struct EnhanceParams {
+    var intensity: Float
+    var localTone: Float
+    var localStructure: Float
+    var skinStrength: Float
+    var colorStrength: Float
+    var tonePreserve: Float
+    var grainPreserve: Float
+    var faceProtect: Float
+    var feather: Float
+}
+
+/// Classical enhancement path. Takes a nonisolated EnhanceParams snapshot.
+final class MetalProcessor: @unchecked Sendable {
 
     private let device: MTLDevice
     private let queue: MTLCommandQueue
@@ -31,18 +44,18 @@ final class MetalProcessor {
         }
     }
 
-    func enhance(image: CGImage, mask: CGImage, settings: EnhancementSettings) -> CGImage? {
+    func enhance(image: CGImage, mask: CGImage, params: EnhanceParams) -> CGImage? {
         if let pipeline,
-           let result = metalPass(image: image, mask: mask, settings: settings, pipeline: pipeline) {
+           let result = metalPass(image: image, mask: mask, params: params, pipeline: pipeline) {
             return result
         }
-        return coreImagePass(image: image, settings: settings)
+        return coreImagePass(image: image, params: params)
     }
 
     private func metalPass(
         image: CGImage,
         mask: CGImage,
-        settings: EnhancementSettings,
+        params: EnhanceParams,
         pipeline: MTLComputePipelineState
     ) -> CGImage? {
         let w = image.width
@@ -52,17 +65,7 @@ final class MetalProcessor {
               let maskTex = makeTexture(from: mask, usage: [.shaderRead]),
               let outTex = makeEmptyTexture(width: w, height: h) else { return nil }
 
-        var params = EnhanceParams(
-            intensity: settings.effectiveIntensity,
-            localTone: Float(settings.localToneStrength),
-            localStructure: Float(settings.localStructureStrength),
-            skinStrength: Float(settings.skinStructureStrength),
-            colorStrength: Float(settings.nrColorStrength),
-            tonePreserve: Float(settings.tonePreservation),
-            grainPreserve: Float(settings.grainPreservation),
-            faceProtect: Float(settings.faceSkinProtection),
-            feather: settings.effectiveMaskFeather
-        )
+        var p = params
 
         guard let cmd = queue.makeCommandBuffer(),
               let enc = cmd.makeComputeCommandEncoder() else { return nil }
@@ -71,7 +74,7 @@ final class MetalProcessor {
         enc.setTexture(inTex, index: 0)
         enc.setTexture(maskTex, index: 1)
         enc.setTexture(outTex, index: 2)
-        enc.setBytes(&params, length: MemoryLayout<EnhanceParams>.stride, index: 0)
+        enc.setBytes(&p, length: MemoryLayout<EnhanceParams>.stride, index: 0)
 
         let tw = pipeline.threadExecutionWidth
         let th = max(1, pipeline.maxTotalThreadsPerThreadgroup / tw)
@@ -89,13 +92,13 @@ final class MetalProcessor {
         return makeCGImage(from: outTex)
     }
 
-    private func coreImagePass(image: CGImage, settings: EnhancementSettings) -> CGImage? {
+    private func coreImagePass(image: CGImage, params: EnhanceParams) -> CGImage? {
         var ci = CIImage(cgImage: image)
-        let intensity = CGFloat(settings.effectiveIntensity)
+        let intensity = CGFloat(params.intensity)
 
-        if settings.localStructureStrength > 0.01 {
-            let radius = 1.2 + settings.localStructureStrength * 2.0
-            let amount = settings.localStructureStrength * intensity * 1.1
+        if params.localStructure > 0.01 {
+            let radius = 1.2 + Double(params.localStructure) * 2.0
+            let amount = Double(params.localStructure) * Double(intensity) * 1.1
             if let f = CIFilter(name: "CIUnsharpMask") {
                 f.setValue(ci, forKey: kCIInputImageKey)
                 f.setValue(radius, forKey: kCIInputRadiusKey)
@@ -104,18 +107,18 @@ final class MetalProcessor {
             }
         }
 
-        if settings.localToneStrength > 0.01 || settings.nrColorStrength > 0.01 {
+        if params.localTone > 0.01 || params.colorStrength > 0.01 {
             if let f = CIFilter(name: "CIColorControls") {
                 f.setValue(ci, forKey: kCIInputImageKey)
-                f.setValue(1.0 + settings.localToneStrength * intensity * 0.30, forKey: kCIInputContrastKey)
-                f.setValue(1.0 + settings.nrColorStrength * 0.18, forKey: kCIInputSaturationKey)
+                f.setValue(1.0 + Double(params.localTone) * Double(intensity) * 0.30, forKey: kCIInputContrastKey)
+                f.setValue(1.0 + Double(params.colorStrength) * 0.18, forKey: kCIInputSaturationKey)
                 if let o = f.outputImage { ci = o }
             }
         }
 
-        if settings.tonePreservation > 0.01 {
+        if params.tonePreserve > 0.01 {
             let original = CIImage(cgImage: image)
-            let t = settings.tonePreservation * (1.0 - intensity * 0.5)
+            let t = Double(params.tonePreserve) * (1.0 - Double(intensity) * 0.5)
             ci = ci.applyingFilter("CIDissolveTransition", parameters: [
                 kCIInputTargetImageKey: original,
                 kCIInputTimeKey: t
@@ -174,17 +177,4 @@ final class MetalProcessor {
                                intent: .defaultIntent) else { return nil }
         return cg
     }
-}
-
-/// Must match Enhancement.metal struct layout exactly (all Float32).
-struct EnhanceParams {
-    var intensity: Float
-    var localTone: Float
-    var localStructure: Float
-    var skinStrength: Float
-    var colorStrength: Float
-    var tonePreserve: Float
-    var grainPreserve: Float
-    var faceProtect: Float
-    var feather: Float
 }
