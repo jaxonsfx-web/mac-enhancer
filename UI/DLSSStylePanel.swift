@@ -8,7 +8,7 @@ struct DLSSStylePanel: View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("NR Style")
+                    Text("Enhancement Profile")
                         .font(.system(size: 13))
                         .foregroundStyle(AppTheme.textSecondary)
                     stylePicker
@@ -21,23 +21,8 @@ struct DLSSStylePanel: View {
                     scaleMenu
                 }
 
-                SliderRow(title: "NR Intensity", value: $settings.nrIntensity,
+                SliderRow(title: "AI Strength", value: $settings.nrIntensity,
                           defaultValue: 0.38, showReset: true)
-                SliderRow(title: "Local Tone Strength", value: $settings.localToneStrength,
-                          defaultValue: 0.16, showReset: true)
-                SliderRow(title: "Local Structure Strength", value: $settings.localStructureStrength,
-                          defaultValue: 0.28, showReset: true)
-                SliderRow(title: "Skin Structure Strength", value: $settings.skinStructureStrength,
-                          defaultValue: 0.20, showReset: true)
-
-                Toggle(isOn: $settings.automaticMask) {
-                    Text("Automatic Mask")
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppTheme.textPrimary)
-                }
-                .toggleStyle(.switch)
-                .tint(AppTheme.accent)
-                .padding(.top, 4)
             }
             .padding(.top, 12)
         } label: {
