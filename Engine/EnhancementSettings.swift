@@ -69,19 +69,6 @@ final class EnhancementSettings: ObservableObject {
     var effectiveMaskFeather: Float { Float(min(1.0, max(0.0, maskFeather / 128.0))) }
     var passes: Int { max(1, min(4, Int(nrPasses.rounded()))) }
 
-    func makeEnhanceParams() -> EnhanceParams {
-        EnhanceParams(
-            intensity: effectiveIntensity,
-            localTone: Float(localToneStrength),
-            localStructure: Float(localStructureStrength),
-            skinStrength: Float(skinStructureStrength),
-            colorStrength: Float(nrColorStrength),
-            tonePreserve: Float(tonePreservation),
-            grainPreserve: Float(grainPreservation),
-            faceProtect: Float(faceSkinProtection),
-            feather: effectiveMaskFeather
-        )
-    }
 
     var tileSize: Int {
         switch performancePreset {
