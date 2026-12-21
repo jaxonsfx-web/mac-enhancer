@@ -97,6 +97,7 @@ final class EnhancementEngine: ObservableObject {
         let overlap = settings.tileOverlap
         let preferANE = settings.preferNeuralEngine
         let useTiles = settings.enableTileProcessing
+        let metalParams = settings.makeEnhanceParams()
 
         let mask = await maskGen.makeMask(
             from: cgOriginal,
@@ -127,7 +128,7 @@ final class EnhancementEngine: ObservableObject {
         status = "Local enhancement…"
         for pass in 0..<passes {
             if Task.isCancelled { finishCancelled(); return }
-            if let result = metal.enhance(image: current, mask: mask, settings: settings) {
+            if let result = metal.enhance(image: current, mask: mask, params: metalParams) {
                 current = result
             }
             progress = 0.50 + 0.45 * Double(pass + 1) / Double(passes)
@@ -187,11 +188,9 @@ final class EnhancementEngine: ObservableObject {
                 settings: EnhancementSettings(),
                 enhance: { [weak self] cg, _ in
                     guard let self else { return cg }
-                    return self.metal.enhance(
-                        image: cg,
-                        mask: await self.maskGen.makeMask(from: cg, automatic: true, custom: nil, feather: 0.25),
-                        settings: EnhancementSettings()
-                    ) ?? cg
+                    let s = EnhancementSettings()
+                    let mask = await self.maskGen.makeMask(from: cg, automatic: true, custom: nil, feather: 0.25)
+                    return self.metal.enhance(image: cg, mask: mask, params: s.makeEnhanceParams()) ?? cg
                 },
                 progress: { [weak self] p, msg in
                     Task { @MainActor in
