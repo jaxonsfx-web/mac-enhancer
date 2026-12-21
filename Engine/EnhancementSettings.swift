@@ -46,19 +46,19 @@ final class EnhancementSettings: ObservableObject {
 
     @Published var nrStyle: NRStyle = .default
     @Published var scale: ScaleFactor = .x2
-    @Published var nrIntensity: Double = 0.85
+    @Published var nrIntensity: Double = 0.38
     @Published var nrPasses: Double = 1
-    @Published var localToneStrength: Double = 0.45
-    @Published var localStructureStrength: Double = 0.65
-    @Published var skinStructureStrength: Double = 0.40
+    @Published var localToneStrength: Double = 0.16
+    @Published var localStructureStrength: Double = 0.28
+    @Published var skinStructureStrength: Double = 0.20
     @Published var automaticMask: Bool = true
 
     @Published var applyDetailOnlyPreset: Bool = false
-    @Published var nrColorStrength: Double = 0.55
-    @Published var tonePreservation: Double = 0.55
-    @Published var faceSkinProtection: Double = 0.75
-    @Published var grainPreservation: Double = 0.35
-    @Published var maskFeather: Double = 32
+    @Published var nrColorStrength: Double = 0.12
+    @Published var tonePreservation: Double = 0.78
+    @Published var faceSkinProtection: Double = 0.88
+    @Published var grainPreservation: Double = 0.65
+    @Published var maskFeather: Double = 24
     @Published var customMaskURL: URL? = nil
 
     @Published var performancePreset: PerformancePreset = .balanced
@@ -102,38 +102,51 @@ final class EnhancementSettings: ObservableObject {
     func applyStylePreset(_ style: NRStyle) {
         switch style {
         case .default:
-            nrIntensity = 0.85
-            localToneStrength = 0.45
-            localStructureStrength = 0.65
-            skinStructureStrength = 0.40
-            nrColorStrength = 0.55
-            tonePreservation = 0.55
-            grainPreservation = 0.35
+            // Balanced, restrained enhancement for real-world video.
+            nrIntensity = 0.38
+            localToneStrength = 0.16
+            localStructureStrength = 0.28
+            skinStructureStrength = 0.20
+            nrColorStrength = 0.12
+            tonePreservation = 0.78
+            grainPreservation = 0.65
+            faceSkinProtection = 0.88
+            nrPasses = 1
+            maskFeather = 24
         case .natural:
-            nrIntensity = 0.55
-            localToneStrength = 0.30
-            localStructureStrength = 0.40
-            skinStructureStrength = 0.25
-            nrColorStrength = 0.40
-            tonePreservation = 0.80
-            grainPreservation = 0.55
+            nrIntensity = 0.28
+            localToneStrength = 0.10
+            localStructureStrength = 0.20
+            skinStructureStrength = 0.16
+            nrColorStrength = 0.06
+            tonePreservation = 0.88
+            grainPreservation = 0.75
+            faceSkinProtection = 0.92
+            nrPasses = 1
+            maskFeather = 24
         case .cinematic:
-            nrIntensity = 0.95
-            localToneStrength = 0.60
-            localStructureStrength = 0.80
-            skinStructureStrength = 0.50
-            nrColorStrength = 0.70
-            tonePreservation = 0.40
-            grainPreservation = 0.25
+            // A little more definition, without the crunchy oversharpened look.
+            nrIntensity = 0.48
+            localToneStrength = 0.22
+            localStructureStrength = 0.36
+            skinStructureStrength = 0.22
+            nrColorStrength = 0.16
+            tonePreservation = 0.70
+            grainPreservation = 0.55
+            faceSkinProtection = 0.86
+            nrPasses = 1
+            maskFeather = 28
         }
     }
 
     func applyDetailOnly() {
-        nrColorStrength = 0.15
-        tonePreservation = 0.85
+        nrColorStrength = 0.05
+        tonePreservation = 0.90
         grainPreservation = 0.70
-        localToneStrength = 0.25
-        localStructureStrength = 0.75
+        localToneStrength = 0.12
+        localStructureStrength = 0.30
+        nrIntensity = 0.32
+        nrPasses = 1
     }
 
     func applyPerformancePreset(_ preset: PerformancePreset) {
