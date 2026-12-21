@@ -1,0 +1,14 @@
+Place Core ML models here (.mlpackage or compiled .mlmodelc).
+
+Recommended:
+  RealESRGAN.mlpackage   ← produced by Tools/convert_model.py
+
+Also accepted names:
+  realesr-general-x4v3.mlpackage
+  realesr-general-wdn-x4v3.mlpackage
+  RealESRGAN_x4.mlpackage
+
+After adding → Xcode Target Membership = NeuralEnhancer
+
+Or install system-wide:
+  ~/Library/Application Support/NeuralEnhancer/Models/
