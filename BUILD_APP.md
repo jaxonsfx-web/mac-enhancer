@@ -19,12 +19,15 @@ In Xcode:
 
 A dark window opens with DLSS-style settings + preview.
 
-## Model
+## Neural rendering model
 
-Your model is already at:
-`~/Library/Application Support/NeuralEnhancer/Models/RealESRGAN.mlpackage`
+The MLX-DLSS backend dependency is pinned in `project.yml`. The neural model itself is not included. Obtain a compatible `nvngx_dlssnr.dll` through your own lawful source, then prepare it locally:
 
-The app looks there automatically.
+```bash
+./scripts/prepare-dlss-model.sh /path/to/nvngx_dlssnr.dll
+```
+
+This creates `Models/NR.dlss`. Do not commit the DLL or extracted model weights. The current app still needs the MLX renderer wired into the image/video processing path before this model is used by the UI.
 
 ## What the app does
 
