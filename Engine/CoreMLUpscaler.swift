@@ -178,7 +178,7 @@ final class CoreMLUpscaler {
         useTiling: Bool,
         outputScale: Float
     ) async -> CGImage? {
-        guard let model else { return nil }
+        guard model != nil else { return nil }
         let srcW = image.width
         let srcH = image.height
 
