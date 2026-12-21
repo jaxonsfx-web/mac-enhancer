@@ -35,21 +35,15 @@ jobs:
       - name: Smoke paths
         run: python python/scripts/smoke_coreml.py
 
-  swift-structure:
-    runs-on: macos-14
+  swift-build:
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Swift file presence (no xcodebuild)
-        run: |
-          set -e
-          for f in \
-            App/ContentView.swift \
-            App/NeuralEnhancerApp.swift \
-            Engine/CoreMLUpscaler.swift \
-            Engine/EnhancementEngine.swift \
-            Engine/MetalProcessor.swift \
-            Shaders/Enhancement.metal
-          do
-            test -f "$f" && echo "found $f"
-          done
-          echo "Skipping metal compile (CLT-only safe)"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Resolve Swift packages
+        run: xcodebuild -resolvePackageDependencies -project NeuralEnhancer.xcodeproj -scheme NeuralEnhancer
+      - name: Compile macOS app
+        run: xcodebuild build -project NeuralEnhancer.xcodeproj -scheme NeuralEnhancer -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
