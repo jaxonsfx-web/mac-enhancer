@@ -8,8 +8,8 @@ struct SliderRow: View {
     var step: Double? = nil
     var decimals: Int = 2
     var unit: String = ""
-    var showReset: Bool = false
     var defaultValue: Double? = nil
+    var showReset: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
