@@ -1,11 +1,12 @@
 import AVFoundation
 import CoreImage
 import AppKit
+import CoreGraphics
 
+/// Frame-by-frame video enhance for MacBook Air.
 final class VideoPipeline {
 
     var sourceURL: URL?
-    private let context = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
 
     func firstFrame(from url: URL) async -> NSImage? {
         let asset = AVURLAsset(url: url)
@@ -21,115 +22,212 @@ final class VideoPipeline {
         }
     }
 
-    /// Progressive frame-by-frame export. Designed for 16 GB Air – one frame in flight.
     func processVideo(
-        settings: EnhancementSettings,
-        enhance: @escaping (CGImage, EnhancementSettings) async -> CGImage?,
-        progress: @escaping (Double, String) -> Void
+        scale: Float,
+        maxFrames: Int? = nil,
+        enhance: @escaping (CGImage) async -> CGImage?,
+        progress: @escaping @MainActor (Double, String) -> Void
     ) async -> URL? {
 
         guard let sourceURL else { return nil }
 
         let asset = AVURLAsset(url: sourceURL)
-        guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first else {
+            await progress(0, "No video track")
+            return nil
+        }
 
-        let duration = try? await asset.load(.duration)
-        let fps = try? await track.load(.nominalFrameRate)
-        let size = try? await track.load(.naturalSize)
-        guard let duration, let fps, fps > 0, let size else { return nil }
+        let duration = (try? await asset.load(.duration)) ?? .zero
+        let fps = (try? await track.load(.nominalFrameRate)).flatMap { $0 > 0 ? $0 : nil } ?? 30
+        let natural = (try? await track.load(.naturalSize)) ?? .zero
+        let transform = (try? await track.load(.preferredTransform)) ?? .identity
+        let display = natural.applying(transform)
+        let srcW = abs(Int(display.width))
+        let srcH = abs(Int(display.height))
+        guard srcW > 1, srcH > 1 else { return nil }
 
-        let total = max(1, Int(CMTimeGetSeconds(duration) * Double(fps)))
-        progress(0, "Preparing writer…")
+        let outW = max(2, (Int(Float(srcW) * scale) / 2) * 2)
+        let outH = max(2, (Int(Float(srcH) * scale) / 2) * 2)
+
+        let seconds = CMTimeGetSeconds(duration)
+        let estimated = max(1, Int(seconds * Double(fps)))
+        let total = maxFrames.map { min(estimated, $0) } ?? estimated
+
+        await progress(0.02, "Preparing \(outW)×\(outH) @ \(String(format: "%.1f", fps))fps…")
 
         let outURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("NeuralEnhanced_\(UUID().uuidString).mp4")
 
         guard let writer = try? AVAssetWriter(outputURL: outURL, fileType: .mp4) else { return nil }
 
-        let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: Int(size.width),
-            AVVideoHeightKey: Int(size.height)
-        ])
+            AVVideoWidthKey: outW,
+            AVVideoHeightKey: outH,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: outW * outH * 6,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
+            ]
+        ]
+        let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         writerInput.expectsMediaDataInRealTime = false
 
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: writerInput,
             sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+                kCVPixelBufferWidthKey as String: outW,
+                kCVPixelBufferHeightKey as String: outH
             ]
         )
+        guard writer.canAdd(writerInput) else { return nil }
         writer.add(writerInput)
+
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
 
-        guard let reader = try? AVAssetReader(asset: asset) else { return nil }
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
-        ])
-        reader.add(output)
-        reader.startReading()
+        let gen = AVAssetImageGenerator(asset: asset)
+        gen.appliesPreferredTrackTransform = true
+        gen.requestedTimeToleranceBefore = .zero
+        gen.requestedTimeToleranceAfter = .zero
+        gen.maximumSize = CGSize(width: srcW, height: srcH)
 
-        var idx = 0
-        while reader.status == .reading {
-            guard let sample = output.copyNextSampleBuffer(),
-                  let pb = CMSampleBufferGetImageBuffer(sample) else { break }
+        let frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int32(fps.rounded()))))
+        var frameIndex = 0
+        var ok = true
 
-            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
-            let ci = CIImage(cvPixelBuffer: pb)
+        while frameIndex < total {
+            if Task.isCancelled { ok = false; break }
 
-            if let cg = context.createCGImage(ci, from: ci.extent),
-               let enhanced = await enhance(cg, settings),
-               let outPB = makePixelBuffer(from: enhanced, prototype: pb) {
+            let t = CMTimeMultiply(frameDuration, multiplier: Int32(frameIndex))
+            if CMTimeCompare(t, duration) >= 0 { break }
+
+            do {
+                let (cg, _) = try await gen.image(at: t)
+                guard let enhanced = await enhance(cg) else {
+                    frameIndex += 1
+                    continue
+                }
+
+                let finalCG: CGImage
+                if enhanced.width != outW || enhanced.height != outH {
+                    finalCG = resize(enhanced, width: outW, height: outH) ?? enhanced
+                } else {
+                    finalCG = enhanced
+                }
+
+                guard let pb = pixelBuffer(from: finalCG, width: outW, height: outH) else {
+                    frameIndex += 1
+                    continue
+                }
 
                 while !writerInput.isReadyForMoreMediaData {
-                    try? await Task.sleep(nanoseconds: 4_000_000)
+                    try await Task.sleep(nanoseconds: 2_000_000)
+                    if Task.isCancelled { ok = false; break }
                 }
-                adaptor.append(outPB, withPresentationTime: pts)
+                if !ok { break }
+
+                let pts = CMTimeMultiply(frameDuration, multiplier: Int32(frameIndex))
+                adaptor.append(pb, withPresentationTime: pts)
+            } catch {
+                print("[VideoPipeline] frame \(frameIndex): \(error)")
             }
 
-            idx += 1
-            progress(Double(idx) / Double(total), "Frame \(idx)/\(total)")
-            // Thermal relief on fanless Air
-            if idx % 8 == 0 {
-                try? await Task.sleep(nanoseconds: 2_000_000)
+            frameIndex += 1
+            let p = 0.05 + 0.90 * Double(frameIndex) / Double(total)
+            await progress(p, "Video frame \(frameIndex)/\(total)")
+
+            if frameIndex % 4 == 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000)
             }
         }
 
         writerInput.markAsFinished()
         await writer.finishWriting()
 
-        if writer.status == .completed {
-            progress(1, "Video export complete")
-            return outURL
+        if !ok || writer.status == .failed {
+            await progress(1, "Video export failed")
+            try? FileManager.default.removeItem(at: outURL)
+            return nil
+        }
+
+        if let muxed = await muxAudio(video: outURL, source: sourceURL) {
+            await progress(1, "Video export complete")
+            return muxed
+        }
+
+        await progress(1, "Video export complete")
+        return outURL
+    }
+
+    private func muxAudio(video: URL, source: URL) async -> URL? {
+        let ffmpeg = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+        guard let ffmpeg else { return nil }
+
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NeuralEnhanced_audio_\(UUID().uuidString).mp4")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: ffmpeg)
+        proc.arguments = [
+            "-y", "-hide_banner", "-loglevel", "error",
+            "-i", video.path,
+            "-i", source.path,
+            "-map", "0:v:0", "-map", "1:a:0?",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-shortest",
+            out.path
+        ]
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            if proc.terminationStatus == 0, FileManager.default.fileExists(atPath: out.path) {
+                try? FileManager.default.removeItem(at: video)
+                return out
+            }
+        } catch {
+            print("[VideoPipeline] ffmpeg mux: \(error)")
         }
         return nil
     }
 
-    private func makePixelBuffer(from image: CGImage, prototype: CVPixelBuffer) -> CVPixelBuffer? {
-        var out: CVPixelBuffer?
-        let w = CVPixelBufferGetWidth(prototype)
-        let h = CVPixelBufferGetHeight(prototype)
-        CVPixelBufferCreate(
-            kCFAllocatorDefault, w, h, kCVPixelFormatType_32BGRA,
-            [
-                kCVPixelBufferCGImageCompatibilityKey: true,
-                kCVPixelBufferCGBitmapContextCompatibilityKey: true
-            ] as CFDictionary, &out
-        )
-        guard let buffer = out else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-
-        if let ctx = CGContext(
-            data: CVPixelBufferGetBaseAddress(buffer),
-            width: w, height: h, bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+    private func resize(_ image: CGImage, width: Int, height: Int) -> CGImage? {
+        guard let ctx = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) {
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        }
-        return buffer
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()
+    }
+
+    private func pixelBuffer(from image: CGImage, width: Int, height: Int) -> CVPixelBuffer? {
+        var pb: CVPixelBuffer?
+        let attrs: [CFString: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey: true
+        ]
+        let status = CVPixelBufferCreate(
+            kCFAllocatorDefault, width, height,
+            kCVPixelFormatType_32BGRA, attrs as CFDictionary, &pb
+        )
+        guard status == kCVReturnSuccess, let pb else { return nil }
+
+        CVPixelBufferLockBaseAddress(pb, [])
+        defer { CVPixelBufferUnlockBaseAddress(pb, []) }
+
+        guard let ctx = CGContext(
+            data: CVPixelBufferGetBaseAddress(pb),
+            width: width, height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return nil }
+
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return pb
     }
 }
