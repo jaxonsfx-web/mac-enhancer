@@ -32,11 +32,11 @@ enum PerformancePreset: String, CaseIterable, Identifiable, Sendable {
     var hint: String {
         switch self {
         case .quality:
-            return "Reference execution at full precision. Highest fidelity, slowest on an M2 Air."
+            return "Highest quality tile processing. Uses the Apple Neural Engine when available."
         case .balanced:
-            return "Fused Metal execution at half precision. Recommended for Apple Silicon."
+            return "Balanced tile size for image quality and memory use. Recommended for M2 Air."
         case .performance:
-            return "Quantized fast path at half precision. Fastest option; compare output quality."
+            return "Smaller tiles reduce memory pressure and may be faster on large images."
         }
     }
 }
