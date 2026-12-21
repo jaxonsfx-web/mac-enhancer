@@ -133,7 +133,7 @@ actor MLXEnhancementProcessor {
         lastTimestamp = timestamp
 
         let inputBuffer = try Self.makePixelBuffer(from: image)
-        let input = MLXVideoFrame(pixelBuffer: MLXPixelBuffer(inputBuffer))
+        let input = try MLXVideoFrame(pixelBuffer: MLXPixelBuffer(inputBuffer))
         let motion: MLXVideoMotion?
         if temporal, let opticalFlow {
             motion = try await opticalFlow.prepare(input, index: Int(frameIndex), sceneCutThreshold: 0.30)
