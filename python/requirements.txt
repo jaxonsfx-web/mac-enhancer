@@ -1,0 +1,7 @@
+# NeuralEnhancer Python tooling (macOS Apple Silicon)
+coremltools>=7.0
+pillow>=10.0
+numpy>=1.24
+# Optional video path
+# av>=12.0
+# fastapi uvicorn  # local web studio later

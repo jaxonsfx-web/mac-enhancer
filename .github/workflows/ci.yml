@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main, integrate/**]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: |
+          python -m pip install -U pip
+          pip install -r python/requirements.txt
+      - name: Structure check
+        run: |
+          test -d App && test -d Engine && test -d UI && test -d Shaders
+          test -f Shaders/Enhancement.metal
+          test -f Tools/convert_model.py
+          test -d python/neuralenhancer
+          test -d vendor/nvidia-src
+      - name: Python syntax
+        run: |
+          python -c "
+          import ast, pathlib
+          for p in pathlib.Path('python/neuralenhancer').rglob('*.py'):
+              ast.parse(p.read_text())
+              print('ok', p)
+          "
+      - name: Smoke paths
+        run: python python/scripts/smoke_coreml.py
+
+  swift-structure:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift file presence (no xcodebuild)
+        run: |
+          set -e
+          for f in \
+            App/ContentView.swift \
+            App/NeuralEnhancerApp.swift \
+            Engine/CoreMLUpscaler.swift \
+            Engine/EnhancementEngine.swift \
+            Engine/MetalProcessor.swift \
+            Shaders/Enhancement.metal
+          do
+            test -f "$f" && echo "found $f"
+          done
+          echo "Skipping metal compile (CLT-only safe)"
