@@ -24,7 +24,7 @@ enum ScaleFactor: String, CaseIterable, Identifiable {
     }
 }
 
-enum PerformancePreset: String, CaseIterable, Identifiable {
+enum PerformancePreset: String, CaseIterable, Identifiable, Sendable {
     case quality     = "Quality"
     case balanced    = "Balanced"
     case performance = "Performance"
@@ -32,11 +32,11 @@ enum PerformancePreset: String, CaseIterable, Identifiable {
     var hint: String {
         switch self {
         case .quality:
-            return "Full resolution tiles, more passes. Best detail; warmer on Air under sustained load."
+            return "Reference execution at full precision. Highest fidelity, slowest on an M2 Air."
         case .balanced:
-            return "Recommended for M1/M2/M3/M4 Air. Good quality with moderate heat."
+            return "Fused Metal execution at half precision. Recommended for Apple Silicon."
         case .performance:
-            return "Smaller tiles, fewer passes, Neural Engine preferred. Coolest & fastest."
+            return "Quantized fast path at half precision. Fastest option; compare output quality."
         }
     }
 }
@@ -47,7 +47,6 @@ final class EnhancementSettings: ObservableObject {
     @Published var nrStyle: NRStyle = .default
     @Published var scale: ScaleFactor = .x2
     @Published var nrIntensity: Double = 0.38
-    @Published var nrPasses: Double = 1
     @Published var localToneStrength: Double = 0.16
     @Published var localStructureStrength: Double = 0.28
     @Published var skinStructureStrength: Double = 0.20
@@ -55,19 +54,10 @@ final class EnhancementSettings: ObservableObject {
 
     @Published var applyDetailOnlyPreset: Bool = false
     @Published var nrColorStrength: Double = 0.12
-    @Published var tonePreservation: Double = 0.78
-    @Published var faceSkinProtection: Double = 0.88
-    @Published var grainPreservation: Double = 0.65
-    @Published var maskFeather: Double = 24
-    @Published var customMaskURL: URL? = nil
 
     @Published var performancePreset: PerformancePreset = .balanced
-    @Published var preferNeuralEngine: Bool = true
-    @Published var enableTileProcessing: Bool = true
 
     var effectiveIntensity: Float { Float(nrIntensity) }
-    var effectiveMaskFeather: Float { Float(min(1.0, max(0.0, maskFeather / 128.0))) }
-    var passes: Int { max(1, min(4, Int(nrPasses.rounded()))) }
 
 
     var tileSize: Int {
@@ -95,22 +85,12 @@ final class EnhancementSettings: ObservableObject {
             localStructureStrength = 0.28
             skinStructureStrength = 0.20
             nrColorStrength = 0.12
-            tonePreservation = 0.78
-            grainPreservation = 0.65
-            faceSkinProtection = 0.88
-            nrPasses = 1
-            maskFeather = 24
         case .natural:
             nrIntensity = 0.28
             localToneStrength = 0.10
             localStructureStrength = 0.20
             skinStructureStrength = 0.16
             nrColorStrength = 0.06
-            tonePreservation = 0.88
-            grainPreservation = 0.75
-            faceSkinProtection = 0.92
-            nrPasses = 1
-            maskFeather = 24
         case .cinematic:
             // A little more definition, without the crunchy oversharpened look.
             nrIntensity = 0.48
@@ -118,18 +98,12 @@ final class EnhancementSettings: ObservableObject {
             localStructureStrength = 0.36
             skinStructureStrength = 0.22
             nrColorStrength = 0.16
-            tonePreservation = 0.70
-            grainPreservation = 0.55
-            faceSkinProtection = 0.86
-            nrPasses = 1
-            maskFeather = 28
         }
     }
 
     func applyDetailOnly() {
         nrColorStrength = 0.05
-        tonePreservation = 0.90
-        grainPreservation = 0.70
+        nrIntensity = 0.32
         localToneStrength = 0.12
         localStructureStrength = 0.30
         nrIntensity = 0.32
@@ -137,20 +111,6 @@ final class EnhancementSettings: ObservableObject {
     }
 
     func applyPerformancePreset(_ preset: PerformancePreset) {
-        switch preset {
-        case .quality:
-            nrPasses = 2
-            preferNeuralEngine = false
-            enableTileProcessing = true
-        case .balanced:
-            nrPasses = 1
-            preferNeuralEngine = true
-            enableTileProcessing = true
-        case .performance:
-            nrPasses = 1
-            preferNeuralEngine = true
-            enableTileProcessing = true
-            localStructureStrength = min(localStructureStrength, 0.50)
-        }
+        performancePreset = preset
     }
 }
