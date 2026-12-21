@@ -2,7 +2,7 @@ import CoreML
 import CoreImage
 import CoreGraphics
 import AppKit
-import Vision
+import CoreVideo
 import CryptoKit
 
 /// Downloads and runs the BSD-licensed Real-ESRGAN x4plus Core ML model.
