@@ -61,7 +61,7 @@ final class MetalProcessor {
             tonePreserve: Float(settings.tonePreservation),
             grainPreserve: Float(settings.grainPreservation),
             faceProtect: Float(settings.faceSkinProtection),
-            feather: Float(settings.maskFeather)
+            feather: settings.effectiveMaskFeather
         )
 
         guard let cmd = queue.makeCommandBuffer(),
