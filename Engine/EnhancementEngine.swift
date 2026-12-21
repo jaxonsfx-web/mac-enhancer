@@ -90,7 +90,7 @@ final class EnhancementEngine: ObservableObject {
         isProcessing = true
         progress = 0
         lastError = nil
-        status = "Generating mask…"
+        status = "Preparing enhancement…"
 
         let intensity = settings.effectiveIntensity
         let passes = max(1, settings.passes)
@@ -105,13 +105,7 @@ final class EnhancementEngine: ObservableObject {
         let metalParams = settings.makeEnhanceParams()
         let targetSize = CGSize(width: cgOriginal.width, height: cgOriginal.height)
 
-        let mask = await maskGen.makeMask(
-            from: cgOriginal,
-            automatic: settings.automaticMask,
-            custom: settings.customMaskURL,
-            feather: settings.effectiveMaskFeather
-        )
-        progress = 0.10
+        progress = 0.05
         if Task.isCancelled { finishCancelled(); return }
 
         var current = cgOriginal
@@ -120,7 +114,7 @@ final class EnhancementEngine: ObservableObject {
             status = videoPipeline.sourceURL != nil ? "Neural preview frame…" : "Neural upscale…"
             upscaler.configure(preferNeuralEngine: preferANE, tileSize: tileSize, overlap: overlap)
             if let upscaled = await upscaler.upscale(
-                current, scale: scale, intensity: max(intensity, 0.85), useTiling: useTiles
+                current, scale: scale, intensity: intensity, useTiling: useTiles
             ) {
                 current = upscaled
             } else if let scaled = lanczos(current, scale: scale) {
@@ -131,6 +125,17 @@ final class EnhancementEngine: ObservableObject {
             if let scaled = lanczos(current, scale: scale) { current = scaled }
         }
         progress = 0.55
+        if Task.isCancelled { finishCancelled(); return }
+
+        // The mask must match the post-upscale image dimensions. Using the source-size
+        // mask on a 2×/4× texture caused out-of-range mask reads in the Metal kernel.
+        status = "Generating enhancement mask…"
+        let mask = await maskGen.makeMask(
+            from: current,
+            automatic: settings.automaticMask,
+            custom: settings.customMaskURL,
+            feather: settings.effectiveMaskFeather
+        )
         if Task.isCancelled { finishCancelled(); return }
 
         status = "Detail enhancement…"
