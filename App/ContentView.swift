@@ -46,7 +46,6 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     tipBanner
                     DLSSStylePanel(settings: settings)
-                    CompositionMaskingPanel(settings: settings)
                     PerformancePanel(settings: settings)
                 }
                 .padding(.horizontal, 16)
