@@ -1,8 +1,6 @@
-# Build Neural Enhancer as a real macOS app
+# Build NeuralEnhancer
 
-You need **Xcode** from the Mac App Store. Terminal-only Command Line Tools cannot build the full GUI app.
-
-## Steps
+Requirements: Apple Silicon, macOS 26+, Xcode 26 / Swift 6.2+, and XcodeGen.
 
 ```bash
 brew install xcodegen
@@ -12,26 +10,29 @@ xcodegen generate
 open NeuralEnhancer.xcodeproj
 ```
 
-In Xcode:
-1. Scheme **NeuralEnhancer**
-2. Destination **My Mac**
-3. Press **Run** (⌘R)
+In Xcode, select the **NeuralEnhancer** scheme and **My Mac**, then press ⌘B.
 
-A dark window opens with DLSS-style settings + preview.
+## Prepare the neural model
 
-## Neural rendering model
+The app uses the upstream MLX-DLSS neural-rendering transformer. The weights are not included in this repository.
 
-The MLX-DLSS backend dependency is pinned in `project.yml`. The neural model itself is not included. Obtain a compatible `nvngx_dlssnr.dll` through your own lawful source, then prepare it locally:
+Obtain a compatible `nvngx_dlssnr.dll` through a source you are legally permitted to use, then run:
 
 ```bash
 ./scripts/prepare-dlss-model.sh /path/to/nvngx_dlssnr.dll
 ```
 
-This creates `Models/NR.dlss`. Do not commit the DLL or extracted model weights. The current app still needs the MLX renderer wired into the image/video processing path before this model is used by the UI.
+This creates `Models/NR.dlss`. Alternatively, place the prepared directory at:
 
-## What the app does
+`~/Library/Application Support/NeuralEnhancer/Models/NR.dlss`
 
-- Import image or video
-- Adjust NR Style / Scale / Intensity / masks
-- Process with Core ML + Metal
-- Export result
+Never commit or redistribute the DLL or extracted model weights without checking the applicable rights.
+
+## Processing
+
+- Image preview: MLX neural rendering, single-frame mode.
+- Video export: MLX neural rendering with sequential temporal history and optical-flow estimation.
+- MP4 export: existing video pipeline and audio muxing retained.
+- Scale: output resize after neural rendering; it is not learned super-resolution.
+
+If the model is missing or cannot be loaded, the app reports the error instead of silently using the old classical filter path.
