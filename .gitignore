@@ -32,3 +32,9 @@ python/**/Temp/
 # Vendor noise
 vendor/**/__MACOSX/
 vendor/**/.DS_Store
+
+.dlss-model-tools/
+Models/**/*.dlss/
+Models/*.safetensors
+Models/nvngx_dlssnr.dll
+Models/*.dll
