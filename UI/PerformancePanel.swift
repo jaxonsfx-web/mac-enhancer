@@ -39,22 +39,6 @@ struct PerformancePanel: View {
                     )
                 }
 
-                Toggle(isOn: $settings.preferNeuralEngine) {
-                    Text("Prefer Neural Engine")
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppTheme.textPrimary)
-                }
-                .toggleStyle(.switch)
-                .tint(AppTheme.accent)
-
-                Toggle(isOn: $settings.enableTileProcessing) {
-                    Text("Tiled Processing")
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppTheme.textPrimary)
-                }
-                .toggleStyle(.switch)
-                .tint(AppTheme.accent)
-
                 Text(settings.performancePreset.hint)
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.textTertiary)
