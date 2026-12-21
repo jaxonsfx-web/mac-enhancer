@@ -25,15 +25,17 @@ final class EnhancementEngine: ObservableObject {
 
     init() {
         Task { [weak self] in
-            let available = await mlxProcessor.isModelAvailable()
-            self?.hasNeuralModel = available
+            guard let self else { return }
+            let available = await self.mlxProcessor.isModelAvailable()
+            self.hasNeuralModel = available
         }
     }
 
     func refreshModelStatus() {
         Task { [weak self] in
-            let available = await mlxProcessor.isModelAvailable()
-            self?.hasNeuralModel = available
+            guard let self else { return }
+            let available = await self.mlxProcessor.isModelAvailable()
+            self.hasNeuralModel = available
         }
     }
 
