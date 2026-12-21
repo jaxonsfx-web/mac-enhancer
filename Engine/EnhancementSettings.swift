@@ -44,7 +44,6 @@ enum PerformancePreset: String, CaseIterable, Identifiable {
 @MainActor
 final class EnhancementSettings: ObservableObject {
 
-    // DLSS Neural Model
     @Published var nrStyle: NRStyle = .default
     @Published var scale: ScaleFactor = .original
     @Published var nrIntensity: Double = 0.65
@@ -54,26 +53,35 @@ final class EnhancementSettings: ObservableObject {
     @Published var skinStructureStrength: Double = 0.35
     @Published var automaticMask: Bool = true
 
-    // Composition & Masking
     @Published var applyDetailOnlyPreset: Bool = false
     @Published var nrColorStrength: Double = 0.50
     @Published var tonePreservation: Double = 0.70
     @Published var faceSkinProtection: Double = 0.80
     @Published var grainPreservation: Double = 0.40
-    /// UI is 0...128 px; Metal uses effectiveMaskFeather (0...1)
     @Published var maskFeather: Double = 32
     @Published var customMaskURL: URL? = nil
 
-    // Performance (Air)
     @Published var performancePreset: PerformancePreset = .balanced
     @Published var preferNeuralEngine: Bool = true
     @Published var enableTileProcessing: Bool = true
 
-    // Derived
     var effectiveIntensity: Float { Float(nrIntensity) }
-    /// Shader-facing feather in 0...1 (UI is 0...128 px)
     var effectiveMaskFeather: Float { Float(min(1.0, max(0.0, maskFeather / 128.0))) }
     var passes: Int { max(1, min(4, Int(nrPasses.rounded()))) }
+
+    func makeEnhanceParams() -> EnhanceParams {
+        EnhanceParams(
+            intensity: effectiveIntensity,
+            localTone: Float(localToneStrength),
+            localStructure: Float(localStructureStrength),
+            skinStrength: Float(skinStructureStrength),
+            colorStrength: Float(nrColorStrength),
+            tonePreserve: Float(tonePreservation),
+            grainPreserve: Float(grainPreservation),
+            faceProtect: Float(faceSkinProtection),
+            feather: effectiveMaskFeather
+        )
+    }
 
     var tileSize: Int {
         switch performancePreset {
