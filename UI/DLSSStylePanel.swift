@@ -41,7 +41,7 @@ struct DLSSStylePanel: View {
             }
             .padding(.top, 12)
         } label: {
-            panelHeader("DLSS Neural Model")
+            panelHeader("Real-ESRGAN Neural Model")
         }
         .padding(AppTheme.panelPadding)
         .background(AppTheme.panel)
