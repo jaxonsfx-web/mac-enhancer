@@ -36,8 +36,10 @@ targets:
       - path: App
       - path: UI
       - path: Engine
-      - path: Shaders
-        buildPhase: sources
+        excludes:
+          - CoreMLUpscaler.swift
+          - MetalProcessor.swift
+          - MaskGenerator.swift
       - path: Models
         buildPhase: resources
         optional: true
