@@ -28,16 +28,16 @@ struct CompositionMaskingPanel: View {
                 .buttonStyle(.plain)
 
                 SliderRow(title: "NR Color Strength", value: $settings.nrColorStrength,
-                          defaultValue: 0.50, showReset: true)
+                          defaultValue: 0.12, showReset: true)
                 SliderRow(title: "Tone Preservation", value: $settings.tonePreservation,
-                          defaultValue: 0.70, showReset: true)
+                          defaultValue: 0.78, showReset: true)
                 SliderRow(title: "Face / Skin Protection", value: $settings.faceSkinProtection,
-                          defaultValue: 0.80, showReset: true)
+                          defaultValue: 0.88, showReset: true)
                 SliderRow(title: "Grain Preservation", value: $settings.grainPreservation,
-                          defaultValue: 0.40, showReset: true)
+                          defaultValue: 0.65, showReset: true)
                 SliderRow(title: "Mask Feather", value: $settings.maskFeather,
                           range: 0...128, step: 1, unit: "px",
-                          defaultValue: 32, showReset: true)
+                          defaultValue: 24, showReset: true)
 
                 HStack(spacing: 10) {
                     Button("Load Custom Mask…") { loadMask() }
