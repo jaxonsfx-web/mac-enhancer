@@ -45,19 +45,19 @@ enum PerformancePreset: String, CaseIterable, Identifiable {
 final class EnhancementSettings: ObservableObject {
 
     @Published var nrStyle: NRStyle = .default
-    @Published var scale: ScaleFactor = .original
-    @Published var nrIntensity: Double = 0.65
+    @Published var scale: ScaleFactor = .x2
+    @Published var nrIntensity: Double = 0.85
     @Published var nrPasses: Double = 1
-    @Published var localToneStrength: Double = 0.40
-    @Published var localStructureStrength: Double = 0.55
-    @Published var skinStructureStrength: Double = 0.35
+    @Published var localToneStrength: Double = 0.45
+    @Published var localStructureStrength: Double = 0.65
+    @Published var skinStructureStrength: Double = 0.40
     @Published var automaticMask: Bool = true
 
     @Published var applyDetailOnlyPreset: Bool = false
-    @Published var nrColorStrength: Double = 0.50
-    @Published var tonePreservation: Double = 0.70
-    @Published var faceSkinProtection: Double = 0.80
-    @Published var grainPreservation: Double = 0.40
+    @Published var nrColorStrength: Double = 0.55
+    @Published var tonePreservation: Double = 0.55
+    @Published var faceSkinProtection: Double = 0.75
+    @Published var grainPreservation: Double = 0.35
     @Published var maskFeather: Double = 32
     @Published var customMaskURL: URL? = nil
 
@@ -102,28 +102,28 @@ final class EnhancementSettings: ObservableObject {
     func applyStylePreset(_ style: NRStyle) {
         switch style {
         case .default:
-            nrIntensity = 0.65
-            localToneStrength = 0.40
-            localStructureStrength = 0.55
-            skinStructureStrength = 0.35
-            nrColorStrength = 0.50
-            tonePreservation = 0.70
-            grainPreservation = 0.40
+            nrIntensity = 0.85
+            localToneStrength = 0.45
+            localStructureStrength = 0.65
+            skinStructureStrength = 0.40
+            nrColorStrength = 0.55
+            tonePreservation = 0.55
+            grainPreservation = 0.35
         case .natural:
-            nrIntensity = 0.45
-            localToneStrength = 0.25
-            localStructureStrength = 0.35
-            skinStructureStrength = 0.20
-            nrColorStrength = 0.35
-            tonePreservation = 0.85
+            nrIntensity = 0.55
+            localToneStrength = 0.30
+            localStructureStrength = 0.40
+            skinStructureStrength = 0.25
+            nrColorStrength = 0.40
+            tonePreservation = 0.80
             grainPreservation = 0.55
         case .cinematic:
-            nrIntensity = 0.80
+            nrIntensity = 0.95
             localToneStrength = 0.60
-            localStructureStrength = 0.70
-            skinStructureStrength = 0.45
-            nrColorStrength = 0.65
-            tonePreservation = 0.55
+            localStructureStrength = 0.80
+            skinStructureStrength = 0.50
+            nrColorStrength = 0.70
+            tonePreservation = 0.40
             grainPreservation = 0.25
         }
     }
@@ -132,7 +132,8 @@ final class EnhancementSettings: ObservableObject {
         nrColorStrength = 0.15
         tonePreservation = 0.85
         grainPreservation = 0.70
-        localToneStrength = 0.20
+        localToneStrength = 0.25
+        localStructureStrength = 0.75
     }
 
     func applyPerformancePreset(_ preset: PerformancePreset) {
@@ -149,7 +150,7 @@ final class EnhancementSettings: ObservableObject {
             nrPasses = 1
             preferNeuralEngine = true
             enableTileProcessing = true
-            localStructureStrength = min(localStructureStrength, 0.45)
+            localStructureStrength = min(localStructureStrength, 0.50)
         }
     }
 }
