@@ -12,6 +12,7 @@ def _migrate_codec(value: str) -> str:
     if not isinstance(value, str):
         return value
     v = value.strip()
+    # Use ffmpeg normalizer which already handles alias
     try:
         return _normalize_codec(v)
     except Exception:
