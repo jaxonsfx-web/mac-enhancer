@@ -28,7 +28,19 @@ TOOLS="$VENDOR/python/mlxdlss/tools"
 "$WORK/.venv/bin/python" "$TOOLS/unpack_dlssnr_weights.py" "$ROOT/Models/dlssnr-weights-packed.safetensors" "$ROOT/Models/dlssnr-weights-logical.safetensors"
 "$WORK/.venv/bin/python" "$TOOLS/package_neural_rendering_transformer.py" "$ROOT/Models/dlssnr-weights-logical.safetensors" "$ROOT/Models/NR.dlss"
 
+SUPPORT="$HOME/Library/Application Support/NeuralEnhancer/Models"
+mkdir -p "$SUPPORT"
+if [ -e "$SUPPORT/NR.dlss" ]; then
+  echo "An installed NR.dlss already exists at:"
+  echo "  $SUPPORT/NR.dlss"
+  echo "Keeping the existing installation. The newly prepared package remains in Models/."
+else
+  ditto "$ROOT/Models/NR.dlss" "$SUPPORT/NR.dlss"
+fi
+
 echo
 echo "Neural rendering model prepared:"
 echo "  $ROOT/Models/NR.dlss"
+echo "Installed for the app at:"
+echo "  $SUPPORT/NR.dlss"
 echo "Model files are local-only and must not be committed to Git."
