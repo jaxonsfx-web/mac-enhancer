@@ -20,6 +20,7 @@ final class CoreMLUpscaler {
     private var modelInputName = "image"
     private var modelOutputName = "output"
     private var modelTile = 256
+    private var tensorInput = false
     private let modelScale = 4
     private var preferNeuralEngine = true
     private var tileSize = 256
@@ -139,17 +140,29 @@ final class CoreMLUpscaler {
         config.computeUnits = preferNeuralEngine ? .cpuAndNeuralEngine : .cpuAndGPU
         let loaded = try MLModel(contentsOf: url, configuration: config)
 
-        guard let input = loaded.modelDescription.inputDescriptionsByName.values.first(where: {
-            $0.type == .image && $0.imageConstraint != nil
-        }), let output = loaded.modelDescription.outputDescriptionsByName.values.first(where: {
-            $0.type == .image
-        }), let inputConstraint = input.imageConstraint else {
+        let inputs = loaded.modelDescription.inputDescriptionsByName
+        let outputs = loaded.modelDescription.outputDescriptionsByName
+        if let input = inputs.values.first(where: { $0.type == .image }),
+           let output = outputs.values.first(where: { $0.type == .image }),
+           let constraint = input.imageConstraint {
+            modelInputName = input.name
+            modelOutputName = output.name
+            modelTile = constraint.pixelsWide
+            tensorInput = false
+        } else if let input = inputs.values.first(where: {
+            $0.type == .multiArray && $0.multiArrayConstraint?.shape.count == 4
+        }), let output = outputs.values.first(where: {
+            $0.type == .multiArray && $0.multiArrayConstraint?.shape.count == 4
+        }), let shape = input.multiArrayConstraint?.shape,
+           shape[0].intValue == 1, shape[1].intValue == 3,
+           shape[2].intValue == shape[3].intValue {
+            modelInputName = input.name
+            modelOutputName = output.name
+            modelTile = shape[3].intValue
+            tensorInput = true
+        } else {
             throw ModelInstallError.incompatibleModel
         }
-
-        modelInputName = input.name
-        modelOutputName = output.name
-        modelTile = inputConstraint.pixelsWide
         model = loaded
         print("[CoreMLUpscaler] Loaded Real-ESRGAN x4plus (\(modelTile)px tiles, Neural Engine enabled: \(preferNeuralEngine))")
     }
@@ -233,19 +246,30 @@ final class CoreMLUpscaler {
         guard let model = self.model else { return nil }
         guard let inputCG = resizeToModelInput(tile) else { return nil }
         do {
-            let value = try MLFeatureValue(
+            let value: MLFeatureValue
+            if tensorInput {
+                guard let array = makeTensor(from: inputCG) else { return nil }
+                value = MLFeatureValue(multiArray: array)
+            } else {
+                value = try MLFeatureValue(
                 cgImage: inputCG,
                 pixelsWide: modelTile,
                 pixelsHigh: modelTile,
                 pixelFormatType: kCVPixelFormatType_32BGRA,
                 options: [:]
-            )
+                )
+            }
             let input = try MLDictionaryFeatureProvider(dictionary: [modelInputName: value])
             let prediction = try model.prediction(from: input)
-            guard let buffer = prediction.featureValue(for: modelOutputName)?.imageBufferValue else {
-                return nil
+            guard let feature = prediction.featureValue(for: modelOutputName) else { return nil }
+            let rendered: CGImage
+            if tensorInput {
+                guard let array = feature.multiArrayValue, let image = imageFromTensor(array) else { return nil }
+                rendered = image
+            } else {
+                guard let buffer = feature.imageBufferValue, let image = cgImage(from: buffer) else { return nil }
+                rendered = image
             }
-            guard let rendered = cgImage(from: buffer) else { return nil }
             let validWidth = min(rendered.width, tile.width * modelScale)
             let validHeight = min(rendered.height, tile.height * modelScale)
             return rendered.cropping(to: CGRect(x: 0, y: 0, width: validWidth, height: validHeight))
@@ -253,6 +277,53 @@ final class CoreMLUpscaler {
             print("[CoreMLUpscaler] inference failed: \(error.localizedDescription)")
             return nil
         }
+    }
+
+    // RGB tensors use NCHW layout and normalized floating-point values.
+    private func makeTensor(from image: CGImage) -> MLMultiArray? {
+        let n = modelTile
+        var pixels = [UInt8](repeating: 0, count: n * n * 4)
+        guard let array = try? MLMultiArray(shape: [1, 3, NSNumber(value: n), NSNumber(value: n)], dataType: .float32) else { return nil }
+        let ok = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let ctx = CGContext(data: bytes.baseAddress, width: n, height: n,
+                bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard ok else { return nil }
+        let ptr = array.dataPointer.assumingMemoryBound(to: Float.self)
+        let strides = array.strides.map(\.intValue)
+        for y in 0..<n {
+            for x in 0..<n {
+                let p = (y * n + x) * 4
+                for c in 0..<3 {
+                    ptr[c * strides[1] + y * strides[2] + x * strides[3]] = Float(pixels[p + c]) / 255
+                }
+            }
+        }
+        return array
+    }
+
+    private func imageFromTensor(_ array: MLMultiArray) -> CGImage? {
+        let shape = array.shape.map(\.intValue)
+        guard shape.count == 4, shape[0] == 1, shape[1] == 3 else { return nil }
+        let h = shape[2], w = shape[3]
+        guard w > 0, h > 0, w <= 8192, h <= 8192 else { return nil }
+        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h {
+            for x in 0..<w {
+                for c in 0..<3 {
+                    let v = array[[0, NSNumber(value: c), NSNumber(value: y), NSNumber(value: x)]].floatValue
+                    pixels[(y * w + x) * 4 + c] = v.isFinite ? UInt8(max(0, min(255, v * 255))) : 0
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     private func resizeToModelInput(_ image: CGImage) -> CGImage? {
