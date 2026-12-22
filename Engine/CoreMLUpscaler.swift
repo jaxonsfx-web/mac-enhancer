@@ -171,7 +171,8 @@ final class CoreMLUpscaler {
         _ image: CGImage,
         scale: Float,
         intensity: Float,
-        useTiling: Bool
+        useTiling: Bool,
+        composition: CompositionSettings
     ) async -> CGImage? {
         guard model != nil else { return nil }
         let targetScale = max(1, scale)
@@ -179,9 +180,13 @@ final class CoreMLUpscaler {
             image, useTiling: useTiling, outputScale: targetScale
         ) else { return nil }
 
-        guard intensity < 0.999 else { return neural }
-        guard let classical = lanczos(image, scale: targetScale) else { return neural }
-        return blend(neural: neural, classical: classical, intensity: intensity) ?? neural
+        let base: CGImage
+        if intensity < 0.999, let classical = lanczos(image, scale: targetScale) {
+            base = blend(neural: neural, classical: classical, intensity: intensity) ?? neural
+        } else {
+            base = neural
+        }
+        return applyComposition(base, settings: composition) ?? base
     }
 
     /// In tiled mode, resize each neural tile before compositing. This avoids
@@ -357,6 +362,30 @@ final class CoreMLUpscaler {
             kCIInputTimeKey: 1.0 - amount
         ])
         return ciContext.createCGImage(mixed, from: extent)
+    }
+
+    // Lightweight image-space adjustments; not a trained face/skin segmentation model.
+    private func applyComposition(_ image: CGImage, settings: CompositionSettings) -> CGImage? {
+        let extent = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        var result = CIImage(cgImage: image)
+        func unit(_ v: Double) -> Double { max(0, min(1, v)) }
+        for _ in 0..<max(1, min(4, settings.passes)) {
+            result = result.applyingFilter("CINoiseReduction", parameters: [
+                "inputNoiseLevel": 0.02 * unit(settings.tone) * (1 - 0.7 * unit(settings.grainPreservation)),
+                "inputSharpness": 0.4
+            ]).cropped(to: extent)
+        }
+        let detail = unit(settings.structure) * (1 - 0.5 * unit(settings.skinProtection))
+            + 0.25 * unit(settings.skinStructure)
+        result = result.applyingFilter("CIUnsharpMask", parameters: [
+            kCIInputRadiusKey: 1 + 3 * unit(settings.feather),
+            kCIInputIntensityKey: detail
+        ]).cropped(to: extent)
+        result = result.applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: 1 + 0.15 * unit(settings.colour),
+            kCIInputContrastKey: 1 + 0.08 * unit(settings.tone) * (1 - unit(settings.tonePreservation))
+        ]).cropped(to: extent)
+        return ciContext.createCGImage(result, from: extent)
     }
 
     private func makeContext(width: Int, height: Int) -> CGContext? {
