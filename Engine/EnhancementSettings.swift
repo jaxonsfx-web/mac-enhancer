@@ -49,6 +49,24 @@ final class EnhancementSettings: ObservableObject {
     @Published var nrIntensity: Double = 0.38
     @Published var performancePreset: PerformancePreset = .balanced
 
+    @Published var nrPasses: Double = 1
+    @Published var localToneStrength: Double = 0.15
+    @Published var localStructureStrength: Double = 0.15
+    @Published var skinStructureStrength: Double = 0.1
+    @Published var nrColourStrength: Double = 0.15
+    @Published var tonePreservation: Double = 0.8
+    @Published var faceSkinProtection: Double = 0.8
+    @Published var grainPreservation: Double = 0.5
+    @Published var maskFeather: Double = 0.5
+
+    var composition: CompositionSettings {
+        CompositionSettings(passes: Int(nrPasses.rounded()),
+            tone: localToneStrength, structure: localStructureStrength,
+            skinStructure: skinStructureStrength, colour: nrColourStrength,
+            tonePreservation: tonePreservation, skinProtection: faceSkinProtection,
+            grainPreservation: grainPreservation, feather: maskFeather)
+    }
+
     var effectiveIntensity: Float { Float(nrIntensity) }
 
 
@@ -79,4 +97,16 @@ final class EnhancementSettings: ObservableObject {
     func applyPerformancePreset(_ preset: PerformancePreset) {
         performancePreset = preset
     }
+}
+
+struct CompositionSettings: Sendable {
+    let passes: Int
+    let tone: Double
+    let structure: Double
+    let skinStructure: Double
+    let colour: Double
+    let tonePreservation: Double
+    let skinProtection: Double
+    let grainPreservation: Double
+    let feather: Double
 }
