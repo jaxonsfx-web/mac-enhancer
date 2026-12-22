@@ -100,7 +100,8 @@ final class EnhancementEngine: ObservableObject {
                 cgOriginal,
                 scale: settings.scale.multiplier,
                 intensity: settings.effectiveIntensity,
-                useTiling: true
+                useTiling: true,
+                composition: settings.composition
             )
             guard let enhanced else {
                 throw EnhancementError.inferenceFailed
@@ -183,7 +184,8 @@ final class EnhancementEngine: ObservableObject {
                             frame,
                             scale: settings.scale.multiplier,
                             intensity: settings.effectiveIntensity,
-                            useTiling: true
+                            useTiling: true,
+                            composition: settings.composition
                         )
                     },
                     progress: { [self] value, message in
